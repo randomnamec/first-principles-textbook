@@ -1,0 +1,736 @@
+{
+  "chapter_id": "ch01",
+  "chapter_no": 1,
+  "title": "收益与风险的幻觉：复权微观陷阱、波动率损耗、VaR 崩塌与 CVaR 纸笔全手算",
+  "subtitle": "从交易所限价订单簿、前复权未来函数，到 10 交易日账本手算证明 VaR 惩罚分散化与净值图法医鉴伪",
+  "reading_minutes": 42,
+  "opening_puzzle": {
+    "hook_title": "开篇悬念：年化 38%、夏普 3.4、日度 95% VaR 仅 1.2% 的 AI 量化策略，为何上线第 19 天就穿仓清盘？",
+    "narrative": "设想你让 AI 在过去十年的股票与期权日线数据上挖掘量化策略。不到半小时，AI 交出一份令人血脉偾张的回测报告：年化收益率 38%，夏普比率高达 3.4，风控指标『95% 日度在险价值（VaR）』显示有 95% 的把握单日亏损不超过本金的 1.2%，净值曲线像一把尺子斜着指向右上角。你满怀信心投入 100 万真金白银并按风控建议上了 2 倍杠杆。前 18 个交易日账户每天稳稳进账几千元；到了第 19 天，市场突发流动性闪崩，你的账户在短短下午半小时内单日暴亏 60%，直接击穿券商强平线出局。复盘代码时你才惊出一身冷汗：首先，AI 下载了『前复权收盘价』并写了一句『剔除股价低于 5 元的垃圾股』，在毫不知情中偷看了未来十年的高送转大牛股名单；其次，AI 为了刷高夏普比率，自动选出了一种『平时天天捡硬币赚小钱、极小概率一次赔光底裤』的负偏度策略，而传统的 95% VaR 风控仪对那最致命的 5% 极端尾部天生完全失明！行情表里的价格究竟是怎么撮合与复权的？为什么算术平均赚钱的策略在复利下会亏钱？为什么统治华尔街二十年的 VaR 甚至会在数学上阻挠你分散投资，最终迫使全球银行业监管委员会（巴塞尔协议 III）将其废黜并换上 Expected Shortfall（CVaR）？",
+    "core_questions": [
+      "交易所限价订单簿（LOB）的买卖价差、平方根冲击成本以及『前复权 vs 后复权』分别在回测数据里埋下了什么失真与未来函数？",
+      "为什么『奇数年涨 50%、偶数年跌 40%』算术平均每年赚 +5%，真实本金滚两轮却净亏 10%？波动率 σ 是怎样像收税一样吞噬几何复利的？",
+      "只用纸和笔，如何在 10 个交易日的整数账本上手算证明 VaR 的两大死穴：对尾部巨亏失明，以及违背次可加性（分散投资反而导致 VaR 暴增）？",
+      "Expected Shortfall（CVaR）如何用『最惨尾部平均损失』修复一致性风险四公理？巴塞尔协议 III 为什么偏偏选定 97.5% ES 接替旧版 99% VaR？",
+      "拿到任何量化净值图，为什么绝不能看普通线性坐标轴？如何通过对数净值轴与水下回撤图一眼识破过拟合、未来函数与尾部炸弹？"
+    ]
+  },
+  "primary_sources": [
+    {
+      "citation": "Artzner P, Delbaen F, Eber JM, Heath D (1999). Coherent Measures of Risk. Mathematical Finance, 9(3):203-228.",
+      "identifier": "DOI: 10.1111/1467-9965.00068",
+      "role": "奠定现代金融风控基石的里程碑论文：提出一致性风险度量四公理，并严格证明分位数 VaR 违背次可加性公理"
+    },
+    {
+      "citation": "Rockafellar RT, Uryasev S (2000). Optimization of Conditional Value-at-Risk. Journal of Risk, 2(3):21-41.",
+      "identifier": "DOI: 10.21314/JOR.2000.038",
+      "role": "证明条件在险价值（CVaR / ES）可通过引入辅助线性变量直接转化为凸线性规划问题，打通大规模投资组合优化计算瓶颈"
+    },
+    {
+      "citation": "Kelly JL Jr (1956). A New Interpretation of Information Rate. The Bell System Technical Journal, 35(4):917-926.",
+      "identifier": "DOI: 10.1002/j.1538-7305.1956.tb03809.x",
+      "role": "从信息论对数增长率导出多期复利最优仓位（凯利公式），揭示过度杠杆引发几何增长率由正转负并必然破产的数学边界"
+    },
+    {
+      "citation": "Lo AW (2002). The Statistics of Sharpe Ratios. Financial Analysts Journal, 58(4):36-52.",
+      "identifier": "DOI: 10.2469/faj.v58.n4.2453",
+      "role": "严格推导夏普比率的抽样分布标准误，并证明当收益序列存在正自相关时，直接乘以 √252 会严重虚增年化夏普比率"
+    },
+    {
+      "citation": "Bailey DH, López de Prado M (2014). The Deflated Sharpe Ratio: Correcting for Selection Bias, Backtest Overfitting, and Non-Normality. The Journal of Portfolio Management, 40(5):94-107.",
+      "identifier": "DOI: 10.3905/jpm.2014.40.5.094",
+      "role": "解决量化回测多重参数尝试（数据窥探）与负偏肥尾导致的夏普幻觉，给出缩水夏普比率精确统计检验"
+    },
+    {
+      "citation": "Basel Committee on Banking Supervision (2019). Minimum capital requirements for market risk (FRTB). Bank for International Settlements.",
+      "identifier": "BIS Standard: BCBS d457",
+      "role": "全球银行业交易账簿市场风险监管宪章：正式废除内部模型法中的 99% VaR，全面切换为 97.5% Expected Shortfall"
+    }
+  ],
+  "sections": [
+    {
+      "section_id": "ch01_s1",
+      "number": "1.1",
+      "title": "从撮合引擎到回测收益表：屏幕『收盘价』背后的三重微观失真与复利方差税",
+      "epigraph_question": "为什么回测软件里干干净净的一列历史收盘价，直接拿来算买卖涨跌幅就已经掉进了流动性与时间穿越陷阱？",
+      "paragraphs": [
+        {
+          "pid": "ch01_s1_p1",
+          "html": "初学者写量化代码时，最容易把 CSV 表格里的『每日收盘价 10.00 元』当成像超市矿泉水标价一样可以按这个价格无限量买进卖出的客观常数。回到证券或期货交易所机房的物理现场，市场上根本不存在一个统一的标价牌，只存在一张实时跳动的双边队列账本——<strong>限价订单簿（Limit Order Book, LOB）</strong>。所有急着想低价买进的挂单按价格从高到低排在买方队列（最高买价即『买一 Bid』，比如 <code>9.99 元 × 30 手</code>），所有想高价卖出的挂单按价格从低到高排在卖方队列（最低卖价即『卖一 Ask』，比如 <code>10.01 元 × 20 手</code>），中间隔着一条无人成交的鸿沟，称为 <strong>买卖价差（Bid-Ask Spread）</strong>。行情软件上显示的『10.00 元收盘价』，仅仅是下午三点闭市前最后一秒某位散户成交的 1 手（100 股，仅一千元）边际价格。一旦你的实盘策略带着 100 万资金发出立即买入指令，瞬间就会把卖一的 20 手吃光，紧接着向上吃穿卖二（<code>10.08 元</code>）、卖三（<code>10.18 元</code>），你自己的买单亲手把成交均价推高了近 1.5%！实证微观结构研究表明，大单引起的<strong>市场冲击成本（Market Impact）</strong>并非线性，而是近似与你的交易量占当日市场总成交量比例的平方根成正比——忽略这层物理摩擦的高换手策略，回测赚的全是订单簿上根本不存在的幽灵流动性。",
+          "margin_notes": [
+            {
+              "term": "Limit Order Book & Bid-Ask Spread（限价订单簿与买卖价差）",
+              "etymology": "limit（限定最高买价或最低卖价）+ spread（最优买价与最优卖价之间的裂口宽度）",
+              "entity": "交易所撮合内存里按『价格优先、时间优先』排列的未成交买卖挂单深度队列",
+              "plain_anchor": "就像二手房中介墙上的报价单：买家最高只肯出 999 万（买一），房东最低非要 1001 万（卖一）；你想立刻成交就必须自己掏腰包跨过这 2 万的差价，买得越多还得连更贵楼层的挂牌一起扫光。"
+            }
+          ]
+        },
+        {
+          "pid": "ch01_s1_p2",
+          "html": "跨过当日撮合摩擦后，只要把时间轴拉长到几个月或几年，第二道更隐蔽的制度陷阱就会浮出水面：<strong>除权除息（Corporate Actions）与复权方向</strong>。假设某只股票昨天收盘 <code>20.00 元</code>，今天公司执行『每 10 股送 10 股』（股数翻倍，总市值不变），交易所会在今天开盘前把它的基准参考价强制砍半为 <code>10.00 元</code>。如果不做复权直接用今天收盘价除以昨天收盘价，代码会算出『单日暴跌 50%』的荒唐假摔。为了把断开的价格重新接起来，行情软件提供了两种接法：一种叫 <strong>后复权（Backward Adjustment）</strong>，保持历史上市第一天的真实价格不变，每次遇到分红送股就把当日及之后的净值乘上扩股与红利再投资倍数一路向右累乘；另一种叫 <strong>前复权（Forward Adjustment）</strong>，以今天最新股价为锚，反过来把过去十年的所有历史价格统统除以未来的累计送股倍数。",
+          "margin_notes": [
+            {
+              "term": "Corporate Action & Ex-Dividend（除权除息）",
+              "etymology": "拉丁前缀 ex-（剥离、不含）+ dividend（待分配红利）",
+              "entity": "上市公司因派发现金股息或送转拆股，在股权登记日次日对股票名义挂牌单价实施的等市值向下折算",
+              "plain_anchor": "你手里一张 100 元大钞被银行换成了两张 50 元纸币——单张面额掉了一半，但你口袋里的总财富一分钱没少。"
+            },
+            {
+              "term": "Forward vs. Backward Adjustment（前复权与后复权）",
+              "etymology": "forward/backward 指以时间轴哪一端为固定锚点向另一端折算",
+              "entity": "前复权固定当前现价并回溯改写全部历史名义价；后复权固定历史首发价并按时序因果向右累积红利再投资份额",
+              "plain_anchor": "后复权是『1990 年投进 1 块钱一路分红滚雪球到今天值多少钱』的真实时光机；前复权则是拿今天的尺子倒回去篡改古人的账本。"
+            }
+          ]
+        },
+        {
+          "pid": "ch01_s1_p3",
+          "html": "无数 AI 生成的量化脚本正是死在『前复权』这三个字上！来看一个触目惊心的算术现场：某股票在 2020 年的真实交易价格是 <code>12.00 元</code>；因为在随后五年里业绩爆发，公司连续三次实施『10 送 10』（累计股数扩大 <code>2³ = 8</code> 倍）。站在五年后的今天下载『前复权历史数据』，这只股票在 2020 年的价格就会被数据库悄悄改写成 <code>12.00 ÷ 8 = 1.50 元</code>！假如你的回测策略里写了一句看似极合理的风控规则：『为防退市壳资源风险，剔除当日股价低于 5 元的低价股』，在真实的 2020 年现场它是 12 元，你本来一定会买进；可在前复权回测里它变成了 1.50 元被当场剔除——反过来，如果你写的是『专买低于 3 元的超跌低价股』，你的代码在 2020 年挑中的『1.50 元仙股』，居然全是在未来五年会连翻八倍做三次高送转的超级大牛股！这种把未来才发生的分红送股或未来才披露的财报数字提前泄漏给历史决策点的错误，就是量化回测头号死罪——<strong>未来函数（Look-Ahead Bias）</strong>。铁律只有一条：<strong>算收益率和净值增长一律用『后复权累计净值因子』，算价格门槛、涨跌停最小价位（1 分钱 Tick）和成交手数一律用『当日未复权真实成交价』，两套字段严禁混用。</strong>",
+          "margin_notes": [
+            {
+              "term": "Look-Ahead Bias（未来函数 / 前视偏差）",
+              "etymology": "look-ahead（向时间轴前方偷看）+ bias（系统性偏差）",
+              "entity": "在历史时刻 t 的交易决策信号中，直接或间接使用了时刻 t+k (k > 0) 才产生或才公开披露的信息",
+              "plain_anchor": "拿着今晚八点才开奖的彩票号码，假装自己在下午五点买了一注——回测净值曲线越像 45 度无回撤直线，越说明代码里漏进了未来信息。"
+            }
+          ]
+        },
+        {
+          "pid": "ch01_s1_p4",
+          "html": "就算你完美避开了滑点与复权穿越，拿到了干净真实的单期收益率序列，直觉还会给你挖下第三个大坑：<strong>用单期算术平均收益率去预测长期财富</strong>。假设有一只高弹性资产，第 1 年大涨 <code>+50%</code>，第 2 年下跌 <code>−40%</code>，如此交替循环。如果一个投资顾问按单期算术平均给你汇报：<code>(+50% − 40%) ÷ 2 = +5.0%</code>，听起来每年平均稳赚 5%！可你掏出 100 万本金实盘滚两年的真实账面却是：第 1 年末变成 <code>100 × 1.50 = 150 万</code>，第 2 年末在此基础上跌去四成，变成 <code>150 × 0.60 = 90 万</code>——<strong>算术平均每年赚 5%，真金白银却净亏了 10%！</strong>更可怕的是盲目加杠杆：有人觉得『既然平均回报是正的 +5%，我上 2 倍杠杆岂不是赚 +10%？』——上了 2 倍杠杆后，第 1 年涨 <code>+100%</code>（100 万变 200 万），第 2 年跌 <code>−80%</code>（<code>200 × 0.20 = 40 万</code>），短短一轮就灰飞烟灭了 60% 本金！这种只要存在波动、几何复利增长率就必然低于算术平均收益率的差额（二阶泰勒展开近似为 <strong><code>g ≈ μ − 0.5 × σ²</code></strong>），在投资工程中称为 <strong>波动率损耗（Volatility Drag）</strong>：方差 <code>σ²</code> 不是心理上的颠簸感，而是真刀真枪从复利账户里扣走本金的『方差税』。",
+          "margin_notes": [
+            {
+              "term": "Volatility Drag（波动率损耗 / 复利方差税）",
+              "etymology": "volatility（波动幅度 σ）+ 流体力学 drag（迎风阻力损耗）",
+              "entity": "多期乘法复利下，对数几何增长率相对于单期算术期望收益率的扣减项（近似等于方差的一半 0.5σ²）",
+              "plain_anchor": "亏 50% 需要涨 100% 才能回本；上涨和下跌的乘法基数不对称，导致只要净值上下震荡，哪怕算术平均原地踏步，真实本金也会像冰块一样越晃越小。"
+            }
+          ]
+        }
+      ],
+      "svg_figure": {
+        "fig_id": "fig_q01_s1",
+        "title": "图 1.1 · 从交易所订单簿深度、前复权时间穿越到波动率复利税的三重微观失真",
+        "caption": "左面板（①）揭示屏幕收盘价 10.00 元只是 1 手边际成交，大资金市价买入会向上扫穿多档卖盘产生非线性滑点；中面板（②）展示三次『10 送 10』后前复权把历史 12.00 元篡改为 1.50 元，一旦叠加名义价格过滤即构成严重未来函数；右面板（③）用 +50% 与 −40% 的两期算术证明：方差按平方律（0.5σ²）直接吞噬多期复利本金。",
+        "svg": "<svg role=\"img\" viewBox=\"0 0 840 310\" xmlns=\"http://www.w3.org/2000/svg\">\n  <defs>\n    <marker id=\"arr-q01-f1\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\">\n      <path d=\"M 0 1 L 10 5 L 0 9 z\" fill=\"#0F766E\"/>\n    </marker>\n  </defs>\n  <rect width=\"840\" height=\"310\" fill=\"#FAF8F3\"/>\n  <!-- Panel 1: Limit Order Book -->\n  <rect x=\"16\" y=\"16\" width=\"250\" height=\"278\" rx=\"4\" fill=\"#FFFFFF\" stroke=\"#C8C1B4\" stroke-width=\"1.5\"/>\n  <text x=\"28\" y=\"40\" font-family=\"PingFang SC, sans-serif\" font-size=\"13\" font-weight=\"700\" fill=\"#18181B\">① 交易所限价订单簿 (真实流动性)</text>\n  <rect x=\"28\" y=\"54\" width=\"226\" height=\"96\" rx=\"3\" fill=\"#FEF2F2\" stroke=\"#991B1B\"/>\n  <text x=\"38\" y=\"73\" font-family=\"JetBrains Mono, monospace\" font-size=\"11\" font-weight=\"700\" fill=\"#991B1B\">卖三 Ask3: 10.18 元 × 800 手</text>\n  <text x=\"38\" y=\"93\" font-family=\"JetBrains Mono, monospace\" font-size=\"11\" fill=\"#991B1B\">卖二 Ask2: 10.08 元 × 300 手</text>\n  <text x=\"38\" y=\"113\" font-family=\"JetBrains Mono, monospace\" font-size=\"11\" fill=\"#991B1B\">卖一 Ask1: 10.01 元 ×  20 手</text>\n  <text x=\"38\" y=\"137\" font-family=\"PingFang SC, sans-serif\" font-size=\"10.5\" fill=\"#3F3F46\">回测误以为能按 10.00 无限买入！</text>\n\n  <rect x=\"28\" y=\"162\" width=\"226\" height=\"118\" rx=\"3\" fill=\"#F0FDF4\" stroke=\"#166534\"/>\n  <text x=\"38\" y=\"182\" font-family=\"JetBrains Mono, monospace\" font-size=\"11\" font-weight=\"700\" fill=\"#166534\">买一 Bid1:  9.99 元 ×  30 手</text>\n  <text x=\"38\" y=\"202\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" fill=\"#18181B\">屏幕“收盘价 10.00”仅是最后 1 手成交</text>\n  <text x=\"38\" y=\"224\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" font-weight=\"700\" fill=\"#9A3412\">实盘砸入 1000 手市价买单：</text>\n  <text x=\"38\" y=\"244\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" fill=\"#18181B\">瞬间吃穿卖一卖二直抵 10.18 元</text>\n  <text x=\"38\" y=\"264\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" fill=\"#991B1B\">未计冲击成本 → 高频回测全是纸面富贵</text>\n\n  <line x1=\"270\" y1=\"155\" x2=\"306\" y2=\"155\" stroke=\"#0F766E\" stroke-width=\"2\" marker-end=\"url(#arr-q01-f1)\"/>\n\n  <!-- Panel 2: Split & Forward Adjustment Look-ahead -->\n  <rect x=\"312\" y=\"16\" width=\"236\" height=\"278\" rx=\"4\" fill=\"#FFFFFF\" stroke=\"#C8C1B4\" stroke-width=\"1.5\"/>\n  <text x=\"324\" y=\"40\" font-family=\"PingFang SC, sans-serif\" font-size=\"13\" font-weight=\"700\" fill=\"#18181B\">② 除权复权与隐蔽“未来函数”</text>\n  <rect x=\"324\" y=\"56\" width=\"212\" height=\"104\" rx=\"3\" fill=\"#FFF7ED\" stroke=\"#9A3412\"/>\n  <text x=\"334\" y=\"76\" font-family=\"PingFang SC, sans-serif\" font-size=\"11.5\" font-weight=\"700\" fill=\"#9A3412\">✗ 前复权 (把未来送股除回过去)</text>\n  <text x=\"334\" y=\"97\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" fill=\"#18181B\">2020 年真实成交价 = 12.00 元</text>\n  <text x=\"334\" y=\"116\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" fill=\"#18181B\">后 5 年连做三次“10送10” (÷8)</text>\n  <text x=\"334\" y=\"136\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" font-weight=\"700\" fill=\"#991B1B\">2020 前复权价被篡改为 1.50 元！</text>\n  <text x=\"334\" y=\"153\" font-family=\"PingFang SC, sans-serif\" font-size=\"10.5\" fill=\"#9A3412\">触发“剔除&lt;5元低价股”→ 偷看未来大牛股</text>\n\n  <rect x=\"324\" y=\"172\" width=\"212\" height=\"108\" rx=\"3\" fill=\"#F0FDF4\" stroke=\"#0F766E\"/>\n  <text x=\"334\" y=\"192\" font-family=\"PingFang SC, sans-serif\" font-size=\"11.5\" font-weight=\"700\" fill=\"#0F766E\">✓ 后复权净值 + 当日真实未复权价</text>\n  <text x=\"334\" y=\"214\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" fill=\"#18181B\">• 算收益率：一律用后复权累计净值</text>\n  <text x=\"334\" y=\"234\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" fill=\"#18181B\">• 算价格门槛/最小变动价位：用当日</text>\n  <text x=\"334\" y=\"254\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" fill=\"#18181B\">  历史真实成交价，严守时间因果律！</text>\n\n  <line x1=\"552\" y1=\"155\" x2=\"586\" y2=\"155\" stroke=\"#0F766E\" stroke-width=\"2\" marker-end=\"url(#arr-q01-f1)\"/>\n\n  <!-- Panel 3: Arithmetic vs Geometric Volatility Tax -->\n  <rect x=\"592\" y=\"16\" width=\"232\" height=\"278\" rx=\"4\" fill=\"#FFFFFF\" stroke=\"#C8C1B4\" stroke-width=\"1.5\"/>\n  <text x=\"604\" y=\"40\" font-family=\"PingFang SC, sans-serif\" font-size=\"13\" font-weight=\"700\" fill=\"#18181B\">③ 波动率复利税 (方差吃掉本金)</text>\n  <rect x=\"604\" y=\"56\" width=\"208\" height=\"104\" rx=\"3\" fill=\"#FEF2F2\" stroke=\"#991B1B\"/>\n  <text x=\"614\" y=\"76\" font-family=\"PingFang SC, sans-serif\" font-size=\"11.5\" font-weight=\"700\" fill=\"#991B1B\">算术平均幻觉：(+50% − 40%)÷2</text>\n  <text x=\"614\" y=\"98\" font-family=\"JetBrains Mono, monospace\" font-size=\"11.5\" fill=\"#18181B\">单期算术均值 μ = +5.0% (看似赚钱)</text>\n  <text x=\"614\" y=\"120\" font-family=\"JetBrains Mono, monospace\" font-size=\"11.5\" font-weight=\"700\" fill=\"#991B1B\">真实净值: 100×1.5×0.6 = 90 万</text>\n  <text x=\"614\" y=\"142\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" fill=\"#991B1B\">若加 2 倍杠杆 → 100×2.0×0.2 = 40 万！</text>\n\n  <rect x=\"604\" y=\"174\" width=\"208\" height=\"106\" rx=\"3\" fill=\"#EFF6FF\" stroke=\"#1D4ED8\"/>\n  <text x=\"614\" y=\"194\" font-family=\"PingFang SC, sans-serif\" font-size=\"11.5\" font-weight=\"700\" fill=\"#1D4ED8\">几何复利增长率铁律</text>\n  <text x=\"614\" y=\"218\" font-family=\"JetBrains Mono, monospace\" font-size=\"12\" font-weight=\"700\" fill=\"#18181B\">g ≈ μ − 0.5 × σ²</text>\n  <text x=\"614\" y=\"242\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" fill=\"#3F3F46\">波动率 σ 每放大 2 倍，方差损耗</text>\n  <text x=\"614\" y=\"260\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" fill=\"#3F3F46\">按平方放大 4 倍直接侵蚀长期净值</text>\n</svg>"
+      },
+      "boxes": [
+        {
+          "box_id": "box_q01_prereq_kelly",
+          "kind": "prerequisite",
+          "label": "Box 1.1 · 基石补丁（零基础微积分与凯利公式直觉）",
+          "title": "为什么复利公式 g ≈ μ − 0.5σ² 里会冒出一个『减去一半方差』？——三行初中乘法彻底看懂凯利杠杆红线",
+          "default_open": true,
+          "paragraphs": [
+            "完全不需要微积分也能看懂『减去一半方差』是怎么来的。先看零期望纯波动：假设本金为 1，第一天涨 x（变成 1 + x），第二天跌同样幅度 x（乘以 1 − x）。算术平均涨跌幅是 (+x − x) ÷ 2 = 0；但两天连乘后的真实本金根据初中平方差公式等于 (1 + x)(1 − x) = 1 − x²！你看，本金凭空少掉了 x²，平均分摊到每一天，每天净亏损恰好就是 0.5 × x²（即一半方差 0.5σ²）。",
+            "现在把期望收益 μ 和杠杆倍数 f 一起放进来：当你动用 f 倍杠杆（f = 1 代表满仓不借钱，f = 2 代表借一倍钱做两倍仓位）时，你的单期平均收益放大成 f·μ，而波动率变成了 f·σ，方差（波动率的平方）则按平方暴涨成了 f²·σ²！于是你的长期几何复利增长率就变成了开口朝下的抛物线：g(f) ≈ f·μ − 0.5 · f² · σ²。",
+            "1956 年贝尔实验室物理学家 John Kelly 发现的『凯利准则（Kelly Criterion）』，其实就是找这条抛物线的最高点（对 f 求导令其为 0，或配方法求顶点）：最高点出现在最优杠杆 f* = μ ÷ σ² 处；而一旦你的贪婪杠杆超过两倍凯利值（f > 2μ ÷ σ²），抛物线后半截就会跌穿 0 轴变成负数——这意味着即便你手里握着一个期望收益为正的赚钱策略，只要仓位杠杆越过 2μ ÷ σ² 这条死亡红线，长期复利下来你的账户净值以 100% 的数学概率趋向于归零破产！因为实盘里我们对期望收益 μ 的估计往往偏乐观，职业量化基金通常只敢动用『半凯利（0.5 × f*）』甚至四分之一凯利仓位。"
+          ],
+          "citations": [],
+          "code_snippet": "",
+          "code_annotations": []
+        },
+        {
+          "box_id": "box_q01_hist_var_frtb",
+          "kind": "history",
+          "label": "Box 1.2 · 历史现场（华尔街风控演化史）",
+          "title": "从摩根大通『下午四点十五分报告』到巴塞尔废黜令：VaR 的二十年兴亡录",
+          "default_open": false,
+          "paragraphs": [
+            "1990 年前后，摩根大通（J.P. Morgan）董事长 Dennis Weatherstone 厌倦了每天收盘后各交易台交上来的几十页希腊字母与债券久期天书，下令风控团队：『每天下午 4:15 收盘后，我办公桌上只要一页纸、一个数字，告诉我明天全行有 95% 的把握最多亏多少钱。』由 Till Guldimann 领衔的团队由此将全行风险浓缩为一个分位数指标——在险价值（Value-at-Risk, VaR），并于 1994 年向全市场免费公开了 RiskMetrics 技术手册，迅速被 1996 年巴塞尔市场风险修正案采纳为全球银行计提风险资本的法定标尺。",
+            "然而学术界很快嗅到了致命隐患。1997–1999 年，苏黎世联邦理工与斯特拉斯堡大学的四位数学家 Philippe Artzner、Freddy Delbaen、Jean-Marc Eber 与 David Heath 发表了《一致性风险度量》，从公理化角度证明：一个逻辑自洽的风险尺子至少必须满足『分散投资不会让总风险比各部分单算之和还大（次可加性）』；而 VaR 恰恰违背了这条底线！几乎与论文发表同步，1998 年秋天由两位诺贝尔奖得主坐镇的长期资本管理公司（LTCM）在俄罗斯国债违约冲击下轰然倒塌——他们事前用正态 VaR 算出的『宇宙寿命期内都不会发生一次』的单日亏损，在现实流动性枯竭中连续多日上演。",
+            "更大的灾难在 2007–2008 年次贷危机中全面爆发：各大投行交易员为了在固定 VaR 限额下博取最高奖金，不约而同地买入或构造『99% 正常日子低波动稳赚息差、最极端 1% 尾部瞬间赔穿』的次级债高级层（Super-Senior CDO）与信用违约互换。在 99% VaR 仪表盘上全行风平浪静，直到越过 1% 分位线后没有任何资本缓冲可言。痛定思痛之下，巴塞尔银行监管委员会启动了历时数年的《交易账簿根本性审查（FRTB）》，最终在标准文本 BCBS d457 中正式给内部模型法的 99% VaR 判了死刑，全面改由对尾部每一分巨亏都追责到底的 97.5% Expected Shortfall（期望亏空）接管。"
+          ],
+          "citations": [
+            "J.P. Morgan / Reuters (1996). RiskMetrics Technical Document (4th ed.). New York.",
+            "Artzner P, Delbaen F, Eber JM, Heath D (1999). Coherent Measures of Risk. Mathematical Finance, 9(3):203-228.",
+            "Basel Committee on Banking Supervision (2019). Minimum capital requirements for market risk (BCBS d457)."
+          ],
+          "code_snippet": "",
+          "code_annotations": []
+        }
+      ]
+    },
+    {
+      "section_id": "ch01_s2",
+      "number": "1.2",
+      "title": "撕下尾部炸弹伪装：为什么 VaR 对黑天鹅失明且惩罚分散化，而 CVaR 能守住风控底线？",
+      "epigraph_question": "同样平均每天赚 1 万的两个策略，为什么 VaR 会把随时可能爆仓的那个评为『更安全』？",
+      "paragraphs": [
+        {
+          "pid": "ch01_s2_p1",
+          "html": "先把风控行话彻底翻译成大白话。在风险管理中，为了不让正负号绕晕脑袋，我们习惯把<strong>『亏损额（Loss）』记为正数 <code>L = −PnL</code></strong>（比如今天亏了 6 万，记损失 <code>L = +6 万</code>；今天赚了 5 万，记损失 <code>L = −5 万</code>）。什么叫置信水平为 <code>α</code>（比如 <code>80%</code> 或 <code>95%</code>）的 <strong>在险价值（Value-at-Risk, VaR）</strong>？假设你把过去 10 个交易日的单日损失从最惨（亏最多）到最好（赚最多）排成一排；<code>80% VaR</code> 就是把最惨的前 <code>20%</code>（<code>10 × 20% = 2 天</code>）划为极端尾部灾区，然后直接读取<strong>恰好站在灾区门槛边界上那一天（即第 2 惨那天）的亏损数字</strong>。听起来很直观：『我有 80% 的交易日亏损不会超过这个门槛数』。可魔鬼恰恰藏在它没说的后半句话里——<strong>那跨过门槛的 20% 最惨日子里，你到底亏了多少？VaR 压根儿不看一眼！</strong>",
+          "margin_notes": [
+            {
+              "term": "Value-at-Risk, VaR（在险价值）",
+              "etymology": "value（资金价值）+ at risk（处于特定概率暴露下的门槛额）",
+              "entity": "损失随机变量 L 在给定置信水平 α ∈ (0,1) 下的下 α-分位数：使得 P(L ≤ VaR_α) ≥ α 成立的最小门槛值",
+              "plain_anchor": "把 100 天的亏损从惨到好排成队，95% VaR 就是站在第 5 名那个人脑门上的亏损数字——至于排第 1 名那个人是不是已经亏得倾家荡产了，VaR 完全装作没看见。"
+            }
+          ]
+        },
+        {
+          "pid": "ch01_s2_p2",
+          "html": "在金融市场上，利用这个盲区刷出虚假神级回测简直易如反掌。最典型的就是被称为『在压路机前捡硬币』的 <strong>负偏度肥尾策略（Negative-Skewness Fat-Tail Strategy）</strong>，例如持续裸卖深度虚值看跌期权、无止损网格马丁格尔加仓、或高杠杆套息交易。这类策略在 90% 以上的平静日子里每天稳稳收权利金赚小钱，胜率高得惊人，标准差看着也很小，甚至连 95% 分位门槛上的损失都微乎其微；唯独在极端黑天鹅降临的那 1%–2% 交易日里，期权非线性赔付瞬间引爆几十倍的毁灭性亏损。只要爆仓发生的天数占比小于 <code>1 − α</code>（比如在 10 天样本里只爆仓 1 天，而你测的是看第 2 惨门槛的 <code>80% VaR</code>），那颗足以炸穿账户的核弹就会完美躲在 VaR 的视线死角里，让风控系统误以为这是一个『高夏普、极低风险』的印钞机！",
+          "margin_notes": [
+            {
+              "term": "Negative Skewness & Fat Tail（负偏度与肥尾效应）",
+              "etymology": "skew（偏斜不对称，三阶中心矩）+ fat tail（极端事件概率远高于正态钟形曲线指数衰减的四阶峰度特征）",
+              "entity": "收益分布右侧频繁出现小幅正收益、左侧偶发极端巨额负收益的非对称长尾分布形态",
+              "plain_anchor": "就像不买保险开黑车：一年 364 天每天省下 50 块保费（胜率 99.7%），第 365 天撞上豪车一次赔掉十年积蓄。"
+            }
+          ]
+        },
+        {
+          "pid": "ch01_s2_p3",
+          "html": "如果说『对尾部失明』还只是让人低估了单一坏策略，那么 VaR 的第二条罪状则直接动摇了现代投资学的根基——<strong>它违背了次可加性公理（Subadditivity），在数学上惩罚分散投资</strong>。常识告诉我们：不把鸡蛋放在同一个篮子里（把 100 万拆成两半，分别买两只互不相干的债券 U 和 V），总风险顶多等于两只债券各自风险之和，绝不该因为分散投资反而让风险变大，即必须满足 <strong><code>Risk(U + V) ≤ Risk(U) + Risk(V)</code></strong>。但在分位数 VaR 下，这条常识彻底失灵了！设债券 U 有 10% 概率违约亏钱，债券 V 也有 10% 概率在不同日子违约亏钱：当你只重仓单押 U 一只债券时，亏损概率只有 10%，站在 20% 门槛上的 <code>80% VaR</code> 看到的依然是赚钱的好日子，判定风险为负（零风险）；单押 V 时同样判定为零风险。可一旦你做正确的风险分散——把资金对半买成 <code>0.5U + 0.5V</code>，虽然单次违约的毁灭性亏损砍掉了一半，但『组合发生任一违约亏钱的总天数占比』从 10% 扩大到了 20%，恰好撞上了 <code>80% VaR</code> 的门槛线，导致组合 VaR 从零瞬间跳涨为巨额正值！在以 VaR 考核保证金的机构里，这套畸形的数学激励竟然逼着交易员把仓位集中单押以掩盖风险。",
+          "margin_notes": [
+            {
+              "term": "Subadditivity（次可加性公理）",
+              "etymology": "拉丁前缀 sub-（小于或等于、在……之下）+ additivity（可加和性）",
+              "entity": "Artzner 一致性风险度量核心公理：任意两个头寸合并后的总风险 ρ(X + Y) ≤ ρ(X) + ρ(Y)",
+              "plain_anchor": "两笔业务合在一个账户里会互相抵消一部分波动，至少绝不可能比拆成两个独立账户算出来的风险总和还要高——否则银行只要注册一千家空壳子公司拆账就能让监管风险归零。"
+            }
+          ]
+        },
+        {
+          "pid": "ch01_s2_p4",
+          "html": "怎么用最干净的算术一次性治好『尾部失明』和『惩罚分散化』这两大绝症？答案就是 <strong>期望亏空（Expected Shortfall, ES）</strong>，在量化优化文献中也常被称为 <strong>条件在险价值（Conditional Value-at-Risk, CVaR）</strong>。它的计算逻辑比 VaR 只多走了半步，却完成了质的飞跃：同样先把 10 个交易日的损失从最惨到最好排好队，划出最惨的前 <code>20%</code>（最惨的 2 天）尾部灾区；<strong>我们不再只看站在灾区门口第 2 名那一个人的数字，而是把灾区里面所有人（第 1 惨和第 2 惨）的亏损全部加起来求算术平均！</strong>只要灾区深处藏着一颗 <code>−30 万</code> 的核弹，求平均时它就会结结实实地把 ES 拉高；更美妙的是，Artzner 等人 (1999) 与 Rockafellar &amp; Uryasev (2000) 严格证明了：对尾部最惨分位区间求积分平均不仅 100% 满足包括次可加性在内的全部四条一致性风险公理，而且还是投资组合权重的<strong>凸函数（Convex Function）</strong>——可以通过简单的线性规划在几毫秒内求出全局唯一的最优抗尾部爆仓组合权重。",
+          "margin_notes": [
+            {
+              "term": "Expected Shortfall / CVaR（期望亏空 / 条件在险价值）",
+              "etymology": "expected（条件数学期望平均值）+ shortfall（跌穿安全门槛后的资金缺口深度）",
+              "entity": "当损失超越 α-分位门槛的极端尾部事件发生时，该尾部区间内所有损失的条件期望均值",
+              "plain_anchor": "VaR 问的是『如果倒霉进医院，挂号门槛费最低是多少』；ES / CVaR 问的是『一旦真的倒霉住进了最惨的 5% 重症监护室，平均总共要掏多少医药费』。"
+            }
+          ]
+        }
+      ],
+      "svg_figure": {
+        "fig_id": "fig_q01_s2",
+        "title": "图 1.2 · 对称分布与负偏肥尾分布下的 VaR 门槛盲区 vs Expected Shortfall（CVaR）尾部均值",
+        "caption": "左图（A）中稳健策略甲的亏损分布对称衰减，80% VaR（4 万）与 80% ES（5 万）差距很小；右图（B）中裸卖期权策略乙平时集中赚小钱，80% VaR 仅看到门槛处的 2 万亏损，误判其比策略甲安全一倍，而 80% ES 将门槛左侧 −30 万极端崩盘纳入尾部平均（算出 16 万高危风险），当场揭穿尾部炸弹。",
+        "svg": "<svg role=\"img\" viewBox=\"0 0 840 275\" xmlns=\"http://www.w3.org/2000/svg\">\n  <defs>\n    <marker id=\"arr-q01-f2\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\">\n      <path d=\"M 0 1 L 10 5 L 0 9 z\" fill=\"#991B1B\"/>\n    </marker>\n  </defs>\n  <rect width=\"840\" height=\"275\" fill=\"#FAF8F3\"/>\n  <!-- Left: Strategy A Symmetric Distribution -->\n  <rect x=\"18\" y=\"16\" width=\"390\" height=\"244\" rx=\"4\" fill=\"#FFFFFF\" stroke=\"#C8C1B4\" stroke-width=\"1.5\"/>\n  <text x=\"32\" y=\"40\" font-family=\"PingFang SC, sans-serif\" font-size=\"13\" font-weight=\"700\" fill=\"#18181B\">A. 稳健对称策略甲：VaR 与 ES 差距温和</text>\n  <line x1=\"42\" y1=\"214\" x2=\"386\" y2=\"214\" stroke=\"#18181B\" stroke-width=\"1.4\"/>\n  <!-- Tail shaded region -->\n  <path d=\"M 62 214 Q 95 208 134 176 L 134 214 Z\" fill=\"#FDE68A\" opacity=\"0.85\"/>\n  <!-- Bell curve -->\n  <path d=\"M 62 214 Q 115 205 155 142 Q 214 48 273 142 Q 313 205 366 214\" fill=\"none\" stroke=\"#0F766E\" stroke-width=\"2.5\"/>\n  <line x1=\"134\" y1=\"84\" x2=\"134\" y2=\"214\" stroke=\"#B45309\" stroke-width=\"2\" stroke-dasharray=\"5,3\"/>\n  <line x1=\"112\" y1=\"108\" x2=\"112\" y2=\"214\" stroke=\"#991B1B\" stroke-width=\"2\"/>\n  <text x=\"139\" y=\"98\" font-family=\"JetBrains Mono, monospace\" font-size=\"11\" font-weight=\"700\" fill=\"#B45309\">80% VaR = 亏 4 万 (门槛线)</text>\n  <text x=\"44\" y=\"125\" font-family=\"JetBrains Mono, monospace\" font-size=\"11\" font-weight=\"700\" fill=\"#991B1B\">ES = 亏 5 万</text>\n  <text x=\"158\" y=\"238\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" fill=\"#3F3F46\">左尾快速衰减，门槛外无巨型黑天鹅</text>\n\n  <!-- Right: Strategy B Negative Skew Tail Bomb -->\n  <rect x=\"432\" y=\"16\" width=\"390\" height=\"244\" rx=\"4\" fill=\"#FFFFFF\" stroke=\"#C8C1B4\" stroke-width=\"1.5\"/>\n  <text x=\"446\" y=\"40\" font-family=\"PingFang SC, sans-serif\" font-size=\"13\" font-weight=\"700\" fill=\"#991B1B\">B. 裸卖期权“捡硬币”策略乙：VaR 彻底失明！</text>\n  <line x1=\"456\" y1=\"214\" x2=\"802\" y2=\"214\" stroke=\"#18181B\" stroke-width=\"1.4\"/>\n  <!-- Extreme left fat tail spike + high right narrow peak -->\n  <path d=\"M 472 182 L 492 182 L 492 214 L 472 214 Z\" fill=\"#FECACA\" stroke=\"#991B1B\"/>\n  <path d=\"M 575 214 Q 635 212 668 150 Q 705 52 736 150 Q 758 206 785 214\" fill=\"none\" stroke=\"#1D4ED8\" stroke-width=\"2.5\"/>\n  <!-- VaR line sits comfortably near 0! -->\n  <line x1=\"638\" y1=\"84\" x2=\"638\" y2=\"214\" stroke=\"#166534\" stroke-width=\"2\" stroke-dasharray=\"5,3\"/>\n  <line x1=\"538\" y1=\"112\" x2=\"538\" y2=\"214\" stroke=\"#991B1B\" stroke-width=\"2.4\"/>\n  <text x=\"644\" y=\"96\" font-family=\"JetBrains Mono, monospace\" font-size=\"11\" font-weight=\"700\" fill=\"#166534\">80% VaR = 仅亏 2 万!</text>\n  <text x=\"644\" y=\"114\" font-family=\"PingFang SC, sans-serif\" font-size=\"10.5\" fill=\"#166534\">(误判比策略甲安全一倍!)</text>\n  <text x=\"464\" y=\"170\" font-family=\"JetBrains Mono, monospace\" font-size=\"10.5\" font-weight=\"700\" fill=\"#991B1B\">单日爆仓 −30 万</text>\n  <line x1=\"632\" y1=\"142\" x2=\"500\" y2=\"174\" stroke=\"#991B1B\" stroke-width=\"1.8\" marker-end=\"url(#arr-q01-f2)\"/>\n  <text x=\"506\" y=\"106\" font-family=\"JetBrains Mono, monospace\" font-size=\"11\" font-weight=\"700\" fill=\"#991B1B\">80% ES = 亏 16 万 (揪出真凶)</text>\n  <text x=\"472\" y=\"238\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" fill=\"#991B1B\">VaR 只看第 2 惨门槛，对门槛左侧 −30 万完全瞎眼</text>\n</svg>"
+      },
+      "boxes": [
+        {
+          "box_id": "box_q01_deep_975_calibration",
+          "kind": "deep_dive",
+          "label": "Box 1.3 · 牛角尖深潜（监管常数溯源）",
+          "title": "为什么巴塞尔协议 III 废掉『99% VaR』时，偏偏选了『97.5% ES』这个带半个百分点的怪数字来接班？",
+          "default_open": false,
+          "paragraphs": [
+            "很多读过巴塞尔协议 FRTB（BCBS d457）的金融从业者都纳闷：以前用 99% VaR，换用 Expected Shortfall 时为什么不直接用『99% ES』或者整数『95% ES』，非要定一个精确到小数点后一位的 97.5% ES？难道是监管官员拍脑袋折中的吗？恰恰相反，这是严格按标准正态分布积分算出来的『无缝资本金锚定点』！",
+            "我们来验算标准正态分布 N(0, 1) 下的精确倍数（由 math_scripts/verify_ch01.py 核验）：在标准正态分布下，单侧最差 1% 分位点对应的门槛值是 z_0.99 = 2.326σ（也就是说，旧规 99% VaR 要求银行准备相当于 2.326 倍日标准差的缓冲资本）。如果直接换成同为 99% 置信度的 ES，那就要对 2.326σ 以外更极端的 1% 尖端求平均，算出来高达 2.665σ——这意味着即便没有任何肥尾风险的正常温和资产，全球银行一夜间也要平白无故多掏 15% 的资本金。",
+            "于是巴塞尔委员会反解了一道积分方程：『在标准正态分布这个基准晴天假设下，置信度 α 取多少时，ES_α 算出来的倍数恰好等于旧版 99% VaR 的 2.326σ？』代入正态 ES 闭合公式 ES_α = φ(z_α) ÷ (1 − α)，当取 α = 97.5%（即最惨 2.5% 尾部，对应正态双侧 95% 临界值 z_0.975 = 1.960）时，标准正态密度高度 φ(1.960) ≈ 0.05844，除以尾部概率 0.025，算出来恰好等于 0.05844 ÷ 0.025 = 2.338σ！",
+            "看明白这个设计的精妙之处了吗？2.338σ 与旧版 2.326σ 相差不到千分之五！这保证了：如果你的投资组合真的像汇报的那样服从温和正态分布，新规 97.5% ES 不会多收你一分钱冤枉资本；可一旦你在组合里暗藏了像策略乙那样的次贷或期权肥尾炸弹，旧版 99% VaR 无动于衷，新版 97.5% ES 则会把整个 2.5% 尾部里的极端巨亏全部卷进平均值，瞬间迫使你补缴巨额风险准备金。"
+          ],
+          "citations": [
+            "Basel Committee on Banking Supervision (2019). Minimum capital requirements for market risk, BCBS d457, MAR33."
+          ],
+          "code_snippet": "",
+          "code_annotations": []
+        },
+        {
+          "box_id": "box_q01_proj_python_code",
+          "kind": "project_anatomy",
+          "label": "Box 1.4 · 实战与代码解剖（Python 量化风控与回测核心代码）",
+          "title": "逐行拆解无未来函数后复权收益、冲击成本扣减与 Rockafellar-Uryasev CVaR 计算代码",
+          "default_open": false,
+          "paragraphs": [
+            "在审查任何 AI 生成的 Python 回测与风控脚本时，请直接用下面这段零穿越标准实现去对照检查它的价格输入、调仓时滞与尾部风险函数："
+          ],
+          "citations": [],
+          "code_snippet": "import numpy as np\n\n# 1. 用【后复权净值价 adj_nav】算真实含息总回报；用【未复权实盘价 raw_close】做价格门槛过滤\nasset_ret = adj_nav[1:] / adj_nav[:-1] - 1.0\ntradable_mask = (raw_close[:-1] >= 5.0) & (~is_halted[:-1])\n\n# 2. 严守 T 日收盘出信号 -> T+1 日成交（shift 1 期防未来函数），并扣除双边佣金与平方根冲击滑点\nturnover = np.abs(np.diff(target_weights, axis=0, prepend=0.0))\nimpact_cost = 0.1 * daily_vol * np.sqrt(order_value / adv_value)\nnet_port_ret = np.sum(target_weights[:-1] * asset_ret, axis=1) - np.sum(turnover[1:] * (fee_rate + impact_cost), axis=1)\n\n# 3. 计算经验历史 VaR 与一致性风险度量 CVaR (Expected Shortfall, 损失记正数 L = -ret)\nlosses = -net_port_ret\nalpha = 0.975\ntail_k = max(1, int(np.floor(len(losses) * (1.0 - alpha))))\nsorted_losses = np.sort(losses)[::-1]\nvar_975 = sorted_losses[tail_k - 1]\ncvar_975 = np.mean(sorted_losses[:tail_k])",
+          "code_annotations": [
+            {
+              "token": "adj_nav vs raw_close",
+              "meaning": "彻底物理隔离『后复权收益轴』与『历史当日未复权名义价格轴』，根除高送转低价过滤引发的前视穿越。",
+              "hand_calc_link": "对应 1.1 节图 1.1 中面板（②）12 元除以 8 变 1.50 元的反例。"
+            },
+            {
+              "token": "target_weights[:-1] * asset_ret",
+              "meaning": "信号滞后对齐契约：第 t 天收盘算出的目标权重只能吃到第 t 到 t+1 天的收益；若写成同一行下标相乘，回测夏普立刻虚高 3 倍以上。",
+              "hand_calc_link": "审计协议 III 静默翻车区第 1 号杀手（同周期收盘价成交未来函数）。"
+            },
+            {
+              "token": "np.sqrt(order_value / adv_value)",
+              "meaning": "平方根市场冲击模型：单笔委托额占日均成交额（ADV）比例越大，吃穿订单簿档位引起的滑点按根号比例递增。",
+              "hand_calc_link": "对应 1.1 节限价订单簿深度消耗机制。"
+            },
+            {
+              "token": "sorted_losses[:tail_k]",
+              "meaning": "将亏损额从大到小降序排列，截取最惨 (1 − α) 尾部全部样本求算术均值得到 CVaR，而非只取单个门槛点 sorted_losses[tail_k - 1]。",
+              "hand_calc_link": "100% 对应下方五步纸笔手算沙盘的 Step 1 至 Step 6 全过程！"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "hand_calc_ledger": {
+    "ledger_id": "ledger_q01_var_cvar_subadd",
+    "title": "五步纸笔手算沙盘：10 交易日全整数账本算穿 VaR 尾部失明、次可加性崩塌与 CVaR 救场",
+    "stage1_naive_failure": {
+      "title": "先看天真风控怎么翻车：只看『平均日赚 1 万 + 高胜率 + 80% VaR 门槛』会选出什么定时炸弹？",
+      "narrative": "假设初始本金均为 100 万元，我们在完全相同的 10 个历史交易日（D1 至 D10）上对比两个策略：『策略甲』是带严格止损的趋势策略，10 天里亏 3 天赚 7 天，累计净赚 +10 万元；『策略乙』是裸卖深度虚值期权策略，平时 8 天每天稳赚 3 到 7 万元，累计同样净赚 +10 万元，但在 D1 闪崩日单天巨亏 −30 万元！如果我们采用置信度 α = 80%（即划出最惨 20% = 最惨 2 天为尾部，取第 2 惨那天的亏损作为 80% VaR 门槛），看看传统 VaR 风控仪会给出怎样颠倒黑白的判决：",
+      "counterexample_calc": "把盈亏转成亏损额 L = −PnL（正数代表亏钱），从最惨排到最好：\n  策略甲 10 日亏损排序：[+6,  +4, +1, −1, −2, −2, −3, −4, −4, −5] 万元 → 第 2 惨门槛 80% VaR(甲) = 4.0 万元\n  策略乙 10 日亏损排序：[+30, +2, −3, −4, −5, −5, −6, −6, −6, −7] 万元 → 第 2 惨门槛 80% VaR(乙) = 2.0 万元！\n天真 VaR 判决：策略乙风险（2 万）只有策略甲（4 万）的一半！批准给策略乙加 2.5 倍杠杆 → 遇到 D1 当天直接亏 30 × 2.5 = 75 万穿仓爆毙！",
+      "failure_verdict": "80% VaR 站在第 2 惨的位置向右看，对排在第 1 惨的 +30 万灭顶之灾彻底失明！更荒谬的是，在同一张表里我们还将亲手算穿：把两笔独立的债券 U 和 V 对半分散投资后，80% VaR 居然从 −2 万（赚钱零风险）暴涨到了 +7 万！"
+    },
+    "stage2_toy_dataset": {
+      "caption": "表 1.1 · 10 交易日双策略与分散化组合每日盈亏总账本（本金 100 万，单位：万元；正为盈利，负为亏损）",
+      "headers": [
+        "交易日",
+        "市场状态情景",
+        "策略甲 (稳健多空)",
+        "策略乙 (裸卖期权)",
+        "单一仓位 U",
+        "单一仓位 V",
+        "分散组合 P (0.5U+0.5V)"
+      ],
+      "rows": [
+        [
+          "D1",
+          "行业 A 闪崩 / 黑天鹅日",
+          "-6",
+          "-30",
+          "-16",
+          "+2",
+          "-7"
+        ],
+        [
+          "D2",
+          "行业 B 违约震荡日",
+          "-4",
+          "-2",
+          "+2",
+          "-16",
+          "-7"
+        ],
+        [
+          "D3",
+          "小幅盘整日",
+          "-1",
+          "+3",
+          "+2",
+          "+2",
+          "+2"
+        ],
+        [
+          "D4",
+          "温和反弹日",
+          "+1",
+          "+4",
+          "+2",
+          "+2",
+          "+2"
+        ],
+        [
+          "D5",
+          "平稳收息日",
+          "+2",
+          "+5",
+          "+2",
+          "+2",
+          "+2"
+        ],
+        [
+          "D6",
+          "平稳收息日",
+          "+2",
+          "+5",
+          "+2",
+          "+2",
+          "+2"
+        ],
+        [
+          "D7",
+          "顺风趋势日",
+          "+3",
+          "+6",
+          "+2",
+          "+2",
+          "+2"
+        ],
+        [
+          "D8",
+          "顺风趋势日",
+          "+4",
+          "+6",
+          "+2",
+          "+2",
+          "+2"
+        ],
+        [
+          "D9",
+          "顺风趋势日",
+          "+4",
+          "+6",
+          "+2",
+          "+2",
+          "+2"
+        ],
+        [
+          "D10",
+          "多头爆发日",
+          "+5",
+          "+7",
+          "+2",
+          "+2",
+          "+2"
+        ]
+      ],
+      "traps_explained": [
+        "为什么选 10 天配 α = 80%？因为 10 × (1 − 0.80) = 2.0 天恰好是干净整数，完全不需要任何分位数线性插值黑箱，心算就能把最惨 2 天的秩序统计量看得一清二楚（切换到 250 天配 98% 就是最惨 5 天，算术逻辑一模一样）。",
+        "陷阱 1（同均值高胜率伪装）：策略甲与策略乙 10 天总盈利分毫不差都是 +10 万元（算术日均 +1.0 万），且策略乙胜率高达 80%（10 天赢 8 天）。",
+        "陷阱 2（独立违约错位）：仓位 U 仅在 D1 违约亏 16 万，仓位 V 仅在 D2 违约亏 16 万，其余 9 天每天各收息 +2 万（10 天累计均净赚 +2 万）；分散组合 P 各投一半仓位，在 D1 和 D2 的盈亏均为 0.5×(−16) + 0.5×(+2) = −7 万元，单日最大爆仓幅度从 16 万大幅降到了 7 万！"
+      ]
+    },
+    "stage3_steps": [
+      {
+        "step_no": 1,
+        "step_title": "确定尾部样本容量 k，并手算稳健策略甲的 80% VaR 与 80% ES (CVaR)",
+        "target_cell": "策略甲 VaR_80% 与 ES_80%",
+        "highlight_row_indices": [
+          0,
+          1
+        ],
+        "formula_plain": "尾部天数 k = 总天数 10 × (1 − 0.80) = 2 天；亏损记正数 L = −PnL；VaR = 第 2 大亏损，ES = 前 2 大亏损平均值",
+        "arithmetic_substitution": "策略甲最惨两天为 D1 (亏 6 万) 与 D2 (亏 4 万) → VaR_80%(甲) = 4.0 万；ES_80%(甲) = (6 + 4) ÷ 2 = 5.0 万",
+        "exact_result": "VaR = 4.0 万, ES = 5.0 万",
+        "intuition": "策略甲没有极端暗雷，门槛上的第 2 惨亏损（4 万）和整个最惨 20% 灾区的平均亏损（5 万）非常接近。"
+      },
+      {
+        "step_no": 2,
+        "step_title": "定位裸卖期权策略乙的 80% VaR（复现尾部失明现场）",
+        "target_cell": "策略乙 VaR_80%",
+        "highlight_row_indices": [
+          0,
+          1
+        ],
+        "formula_plain": "将策略乙 10 天亏损从大到小排列，取排在第 k = 2 名的单日亏损",
+        "arithmetic_substitution": "策略乙亏损降序前三位：[D1: +30 万, D2: +2 万, D3: −3 万(即赚3万)] → 排第 2 名的数字是 2.0 万",
+        "exact_result": "VaR_80%(乙) = 2.0 万",
+        "intuition": "哪怕把 D1 的亏损从 −30 万改成 −100 万（直接破产归零），排第 2 名的 D2 依然是 2.0 万！VaR 的数学定义决定了它对门槛外侧的一切灾难规模完全无感。"
+      },
+      {
+        "step_no": 3,
+        "step_title": "切换至一致性风险尺子：把策略乙最惨 k = 2 天全部拉进均值算 ES (留给你在表 1.2 亲手填入)",
+        "target_cell": "策略乙 ES_80%",
+        "highlight_row_indices": [
+          0,
+          1
+        ],
+        "formula_plain": "ES_80%(乙) = (策略乙第 1 大亏损 + 策略乙第 2 大亏损) ÷ 2",
+        "arithmetic_substitution": "把 D1 的 +30 万亏损与 D2 的 +2 万亏损相加后除以 2（请在下方表 1.2 第一道自测格填写结果！）",
+        "exact_result": "等待你在表 1.2 亲手揭晓",
+        "intuition": "一旦求尾部条件平均，D1 那颗 +30 万的炸弹再也无处藏身，风险读数将瞬间反超策略甲三倍以上。"
+      },
+      {
+        "step_no": 4,
+        "step_title": "手算单一信用仓位 U（及对称仓位 V）各自的 80% VaR 与 80% ES",
+        "target_cell": "单仓 U、V 的风险读数",
+        "highlight_row_indices": [
+          0,
+          1,
+          2
+        ],
+        "formula_plain": "把单仓 U 的 10 天盈亏变号为亏损并降序排列，取第 2 名为 VaR，前 2 名平均为 ES",
+        "arithmetic_substitution": "仓位 U 亏损降序：[D1: +16 万, D2: −2 万(赚2万), D3: −2 万...] → 第 2 名 VaR(U) = −2.0 万；前两名均值 ES(U) = (16 + (−2)) ÷ 2 = 14 ÷ 2 = 7.0 万（仓位 V 数字完全对称一致）",
+        "exact_result": "VaR(U)=VaR(V)=−2.0 万, ES=7.0 万",
+        "intuition": "注意这里的负号含义：亏损 L = −2.0 万代表『排在第 2 惨的那天其实还在净赚 2 万元』！因此在 80% VaR 看来，单押 U 或单押 V 完全没有任何亏损风险。"
+      },
+      {
+        "step_no": 5,
+        "step_title": "算穿次可加性崩塌：把资金对半分散成组合 P = 0.5U + 0.5V 后，VaR 发生了什么怪事？",
+        "target_cell": "分散组合 P 的 VaR_80%",
+        "highlight_row_indices": [
+          0,
+          1
+        ],
+        "formula_plain": "先算组合 P 每日盈亏：D1 为 0.5×(−16)+0.5×2 = −7 万，D2 为 0.5×2+0.5×(−16) = −7 万，D3–D10 均为 +2 万；再取第 2 大亏损",
+        "arithmetic_substitution": "组合 P 亏损降序：[D1: +7 万, D2: +7 万, D3: −2 万...] → 请在表 1.2 第二道自测格填出排第 2 名的 VaR_80%(P)，并对比 0.5×VaR(U) + 0.5×VaR(V) = −2.0 万！",
+        "exact_result": "等待你在表 1.2 亲手锁定铁证",
+        "intuition": "分散投资把单日最大毁灭亏损从 16 万砍半到了 7 万，可第 2 惨的位置被填上了 +7 万亏损，导致 VaR(0.5U+0.5V) 远大于 0.5VaR(U)+0.5VaR(V)——这就是 Artzner 1999 论文震惊金融数学界的反例原型！"
+      },
+      {
+        "step_no": 6,
+        "step_title": "验证 ES (CVaR) 严守次可加性公理：分散组合 P 的 80% ES",
+        "target_cell": "分散组合 P 的 ES_80%",
+        "highlight_row_indices": [
+          0,
+          1
+        ],
+        "formula_plain": "ES_80%(P) = (组合 P 第 1 大亏损 + 组合 P 第 2 大亏损) ÷ 2，检验是否 ≤ 0.5×ES(U) + 0.5×ES(V)",
+        "arithmetic_substitution": "ES_80%(P) = (7.0 + 7.0) ÷ 2 = 7.0 万；单仓加权和 = 0.5 × 7.0 + 0.5 × 7.0 = 7.0 万 → 7.0 ≤ 7.0 恒成立！",
+        "exact_result": "ES_80%(P) = 7.0 万 (公理守恒)",
+        "intuition": "无论违约事件怎么错位组合，尾部积分平均永远满足 ES(w₁U + w₂V) ≤ w₁ES(U) + w₂ES(V)，从数学根源上消除了拆账钻空子与惩罚分散化的荒诞激励。"
+      }
+    ],
+    "stage4_result_table": {
+      "caption": "表 1.2 · 五个头寸风险与收益汇总对照总台账（单位：万元；请在下方亲手填出两个遮罩格完成证明）",
+      "headers": [
+        "策略 / 资产组合",
+        "10 日总盈利",
+        "胜率",
+        "单日极值最大亏损",
+        "第 2 惨门槛 80% VaR",
+        "最惨 20% 均值 80% ES (CVaR)",
+        "风控法医诊断结论"
+      ],
+      "rows": [
+        [
+          "策略甲 (稳健趋势)",
+          "+10.0",
+          "70%",
+          "6.0",
+          "4.0",
+          "5.0",
+          "✓ 尾部温和可控，真实夏普扎实"
+        ],
+        [
+          "策略乙 (裸卖期权)",
+          "+10.0",
+          "80%",
+          "30.0",
+          "2.0 (假安全!)",
+          "{{YOUR_TURN_ES_B}}",
+          "✗ VaR 被骗，ES 揪出 3.2 倍尾部核弹"
+        ],
+        [
+          "单一仓位 U",
+          "+2.0",
+          "90%",
+          "16.0",
+          "-2.0 (门槛日仍赚)",
+          "7.0",
+          "单押集中暴露 16 万违约极值"
+        ],
+        [
+          "单一仓位 V",
+          "+2.0",
+          "90%",
+          "16.0",
+          "-2.0 (门槛日仍赚)",
+          "7.0",
+          "单押集中暴露 16 万违约极值"
+        ],
+        [
+          "分散组合 P (0.5U+0.5V)",
+          "+2.0",
+          "80%",
+          "7.0 (极值砍半!)",
+          "{{YOUR_TURN_VAR_P}}",
+          "7.0 (≤ 7.0 守恒)",
+          "⚡ 铁证：VaR 暴涨 9 万惩罚分散，ES 完美自洽"
+        ]
+      ],
+      "your_turn_items": [
+        {
+          "token": "{{YOUR_TURN_ES_B}}",
+          "cell_label": "裸卖期权策略乙的 80% Expected Shortfall (CVaR)",
+          "prompt": "已知策略乙在 10 天中最惨的两天分别为 D1（亏损 +30 万元）和 D2（亏损 +2 万元）。请心算这两天亏损的算术平均值 (30 + 2) ÷ 2：",
+          "answer": "16",
+          "derivation": "ES_80%(乙) = (L_(1) + L_(2)) ÷ 2 = (30 + 2) ÷ 2 = 16（写 16 或 16.0 均正确，单位：万元）。对比策略甲的 ES = 5.0 万元，CVaR 一眼看穿策略乙的真实尾部风险是策略甲的 16 ÷ 5 = 3.2 倍，彻底粉碎了 80% VaR（2 万 vs 4 万）制造的假安全幻觉！"
+        },
+        {
+          "token": "{{YOUR_TURN_VAR_P}}",
+          "cell_label": "对半分散组合 P = 0.5U + 0.5V 的 80% VaR",
+          "prompt": "分散组合 P 的 10 天亏损从大到小排序为 [+7, +7, −2, −2, −2, −2, −2, −2, −2, −2] 万元。请写出排在第 2 名的 80% VaR(P) 数值，体会它为什么违背了次可加性：",
+          "answer": "7",
+          "derivation": "排在第 1 名和第 2 名的亏损都是 +7 万元，因此 VaR_80%(P) = 7（或 7.0 万元）。而两个子仓位单独算的加权和是 0.5 × (−2.0) + 0.5 × (−2.0) = −2.0 万元。7.0 > −2.0！明明把单日最惨亏损从 16 万分散降低到了 7 万，VaR 风险读数却从 −2 万反向暴增到 +7 万，这就是 VaR 违背次可加性公理的手算铁证。"
+        }
+      ]
+    },
+    "stage5_formula_unmasking": {
+      "intro": "算完上面那张 10 天整数表，再看风险工程教材与 Rockafellar &amp; Uryasev (2000) 论文里的 Expected Shortfall（CVaR）定义式与凸优化转化公式，每一个字母都长在刚才那两步算术上：",
+      "formula_html": "<div class=\"fp-eq\"><span class=\"eq-sym\" data-sym=\"es_a\">ES<sub>α</sub>(L)</span> = <span class=\"eq-frac\"><span class=\"eq-num\">1</span><span class=\"eq-den\">1 − <span class=\"eq-sym\" data-sym=\"alpha\">α</span></span></span> ∫<sub><span class=\"eq-sym\" data-sym=\"alpha\">α</span></sub><sup>1</sup> <span class=\"eq-sym\" data-sym=\"var_u\">VaR<sub>u</sub>(L)</span> du &nbsp;≈&nbsp; <span class=\"eq-frac\"><span class=\"eq-num\">1</span><span class=\"eq-den\"><span class=\"eq-sym\" data-sym=\"k_tail\">k</span></span></span> ∑<sub>i=1</sub><sup><span class=\"eq-sym\" data-sym=\"k_tail\">k</span></sup> <span class=\"eq-sym\" data-sym=\"l_ord\">L<sub>(i)</sub></span></div>",
+      "symbol_map": [
+        {
+          "sym_key": "es_a",
+          "symbol_html": "ES<sub>α</sub>(L)",
+          "meaning": "损失变量 L 在置信水平 α 下的期望亏空（Expected Shortfall / CVaR）——极端尾部灾区内的平均亏损额",
+          "toy_value": "策略甲: 5.0 万；策略乙: 16.0 万；分散组合 P: 7.0 万"
+        },
+        {
+          "sym_key": "alpha",
+          "symbol_html": "α / (1 − α)",
+          "meaning": "α 为安全置信水平（如 80% 或巴塞尔 97.5%）；分母 (1 − α) 即被划入极端尾部的概率宽度（20% 或 2.5%）",
+          "toy_value": "α = 0.80，尾部概率宽度 1 − α = 0.20"
+        },
+        {
+          "sym_key": "var_u",
+          "symbol_html": "VaR<sub>u</sub>(L)",
+          "meaning": "连续情形下从门槛分位点 u = α 一路滑向最极端顶点 u = 1 的每一层分位亏损；积分除以宽度 (1−α) 即把整个尾巴抹平求均值",
+          "toy_value": "在离散 10 天账本中对应 α=0.80 到 1.00 区间内的全部极端亏损日"
+        },
+        {
+          "sym_key": "k_tail",
+          "symbol_html": "k",
+          "meaning": "离散样本中落入最惨 (1 − α) 尾部的交易日天数：k = N × (1 − α)",
+          "toy_value": "N = 10 天 × 0.20 = 最惨的 k = 2 天"
+        },
+        {
+          "sym_key": "l_ord",
+          "symbol_html": "L<sub>(i)</sub>",
+          "meaning": "带括号下标的次序统计量：将 N 天的亏损额 L = −PnL 按从大到小（从最惨到最好）排好序后的第 i 名",
+          "toy_value": "策略乙 L_(1) = +30 万（最惨日），L_(2) = +2 万（第 2 惨门槛日，恰为 VaR_80%）"
+        }
+      ],
+      "genealogy": {
+        "origin_type": "公理化风险度量与凸优化构造（Axiomatic Coherent Risk Measure，为修复分位数 VaR 非凸与违背次可加性而严格构造的尾部条件期望算子）",
+        "paper_ref": "Artzner et al. (1999) Mathematical Finance 9:203-228; Rockafellar & Uryasev (2000) Journal of Risk 2:21-41",
+        "derivation_story": "Artzner 团队先定下合格风险尺子必须满足的四条公理并导出尾部上确界期望表示；随后优化大师 Rockafellar 与 Uryasev 构造了辅助函数 F_α(w, ζ) = ζ + [1/(N(1−α))] ∑ max(L_i(w) − ζ, 0)，证明对阈值 ζ 与组合权重 w 同时求最小即可一次性算出 VaR（最优 ζ*）并最小化 CVaR，把原本棘手的分位数非凸问题变成了标准线性规划。"
+      },
+      "consensus": {
+        "level": "green",
+        "badge_text": "🟢 理论公理与国际金融监管铁律（Basel III 法定标准，但有限样本历史直算仍受限于『样本内未发生过的黑天鹅』）",
+        "rationale": "在风险度量的数学自洽性与组合凸优化性质上，ES / CVaR 完胜 VaR 已成学术界与巴塞尔监管体系的绝对共识；但在实盘落地估计时必须警惕一条统计边界：",
+        "dissenting_refs": [
+          "回测可检验性（Elicitability）争议：Gneiting (2011) JASA [DOI: 10.1198/jasa.2011.r10138] 指出单独的 ES 不像分位数 VaR 那样拥有严格一致的单变量评分函数，事后模型回测检验需将 (VaR, ES) 联合检验（Acerbi & Szekely 2014）。",
+          "有限历史窗口盲区：由于 ES 需要对更深处的尾部求平均，当样本量较短（如仅取最近 250 个平静交易日）时，纯历史模拟算出的 97.5% ES 只平均了最差 6 天，若过去一年没发生股灾依然会低估危机风险——因此巴塞尔 BCBS d457 强制要求同时叠加 2008 级别连续 12 个月高压窗口（Stressed ES）或耦合极值理论帕累托尾拟合。"
+        ]
+      }
+    },
+    "math_verification": {
+      "script_relpath": "math_scripts/verify_ch01.py",
+      "script_sha256": "49672f92bc70a9fdc9edc213643dba641c7b6eaa23896be98d7f35dd89daaf4c",
+      "payload_sha256": "7e74a23509c36ee74f49f46c5da6a12b8318d7181ce3f469a5b1773738c4acf0",
+      "verified_at": "2026-12-08T09:09:43Z"
+    }
+  },
+  "audit_protocols": {
+    "reality_mechanism": {
+      "title": "底层现实生成机制五问审计：量化数据库里的价格、成交量与因子截面是怎么从真实市场长出来的？",
+      "where_and_what": "数据源头并非数学随机数生成器，而是证券/期货交易所主机撮合内存中的双边限价订单簿（LOB）、中国结算/存管机构的股东除权登记账本，以及上市公司按法定披露窗口提交的财务报表数据库。每一行日线 Bar（开高低收量）都是当天数万笔离散买卖委托单在最小报价单位（Tick Size，如 A 股 0.01 元）网格上相互碰撞消化的汇总残影。",
+      "physical_or_institutional_driver": "驱动价格跳动与回测损耗的是三条刚性制度与资金流力学：① <strong>流动性消耗与平方根冲击律</strong>：吃单方（Taker）消耗挂单方（Maker）深度，大资金调仓在时间上拆单仍会引发明牌跟风与库存风险补偿，实证冲击成本约为 ΔP/P ≈ Y·σ·√(Q/V)；② <strong>涨跌停与停牌锁死机制</strong>：在 A 股或期货涨跌停板上，虽然屏幕显示跌停价，但买盘挂单量为 0，卖盘排队数百万手——回测代码按跌停收盘价顺利『止损卖出』，实盘根本卖不掉一股，只能眼睁睁连吃次日第二个跌停；③ <strong>财报时点双时间戳（报告期 vs 实际披露日）</strong>：一季报统计截止日是 3 月 31 日，但真实公告发布日通常在 4 月下旬。",
+      "human_evidence_chain": "业界是如何证实回测与实盘之间存在巨大微观鸿沟的？核心实证来自机构交易台执行缺口（Implementation Shortfall, Perold 1988）长期审计库（如华尔街 Frazzini, Israel &amp; Moskowitz 2018 在 AQR 近二十年 1.7 万亿美元真实机构交割单上的测算）：许多学术论文发表的月度异象因子在扣除真实大资金冲击成本、借券融券费率及退市股票清算损失后，净超额收益直接归零甚至转负。",
+      "why_this_design": "为什么现代交易所要采用离散最小价位（Tick）的连续双边竞价订单簿与除权参考价折算制度，而不是连续报价曲线？离散最小价位强制赋予了排在前面的限价挂单『价格优先基础上的时间排队保护』——如果没有 1 分钱最小台阶，高频算法只需多出 0.00001 元就能零成本插队到所有提供流动性的挂单前面，导致无人愿意挂单提供深度；而除权日按股本扩张比例下调名义股价，则是为了保持单股面值处于散户与整手（100 股）易于交易的价格区间。",
+      "data_footprint_and_artifacts": "这套市场微观制度在历史数据表里留下了四个极易欺骗 AI 与初学者的致命伪影：① <strong>买卖价差反弹伪影（Bid-Ask Bounce, Roll 1984）</strong>：不活跃品种最后一笔成交在买一和卖一之间随机跳动，在日内/日线收益上凭空制造出显著的『一阶负自相关』，让天真的均值回归策略在回测中不扣价差狂赚假钱；② <strong>幸存者偏差（Survivorship Bias）</strong>：廉价商业数据包只收录『今天还活着的股票』，漏掉了历史上因财务造假或破产已退市的几百只归零股，导致任何『抄底暴跌低估值股』策略在回测中百战百胜；③ <strong>未对齐财报时间戳穿越</strong>：直接按 `report_date = 03-31` 关联财务因子，让策略提前一个月精准买入业绩预增股；④ <strong>一字涨跌停幽灵成交</strong>：回测在开盘一字涨停板上满仓买进、一字跌停板上全身而退。"
+    },
+    "provenance_items": [
+      {
+        "item_name": "年化波动率与夏普乘数 √252 (≈ 15.8745)",
+        "item_kind": "constant",
+        "exact_value_or_role": "将日度标准差放大 √252 倍、日均超额收益放大 252 倍，使日夏普乘以 √252 得年化夏普",
+        "origin_category": "mathematical_definition",
+        "origin_badge": "独立同分布方差可加推论",
+        "source_ref": "Sharpe (1966) J Business; Lo (2002) Financial Analysts Journal [DOI: 10.2469/faj.v58.n4.2453]",
+        "mechanism_detail": "一年扣除周末与法定休市约有 252 个股票交易日（加密货币全年无休则用 √365）。数学上，只有当 252 天的日收益彼此独立不相关（零自相关）时，全年总方差才等于 252 × 日方差，开根号后年标准差才等于 √252 × 日标准差，从而年化夏普 = (252·μ_d) ÷ (√252·σ_d) = √252 · SR_d。",
+        "sensitivity_shift": "一旦日收益存在正自相关（例如流动性差的私募估值平滑或趋势持仓隔日粘性，设一阶自相关 ρ = +0.20），真实年方差会膨胀 (1+ρ)/(1−ρ) = 1.50 倍！此时闭眼乘 √252 会让年化夏普凭空虚高 √1.50 − 1 = +22.5%（Lo 2002 精确修正法则）。"
+      },
+      {
+        "item_name": "巴塞尔协议 III 97.5% ES 置信切点",
+        "item_kind": "threshold",
+        "exact_value_or_role": "替代旧版 99% VaR 的法定交易账簿尾部风险置信水平（取最惨 2.5% 损失均值）",
+        "origin_category": "mathematical_definition",
+        "origin_badge": "标准正态资本等价标定",
+        "source_ref": "BCBS d457 (2019) Minimum capital requirements for market risk",
+        "mechanism_detail": "在标准正态分布 N(0,1) 下，99% 分位点 z_0.99 = 2.326σ，而 97.5% 尾部条件期望 φ(1.960)÷0.025 = 2.338σ。两者在正态无肥尾基准下几乎完全相等，实现了从非一致性 VaR 向一致性 ES 切换时的平滑基准过渡，同时对任何超额肥尾施加重罚。",
+        "sensitivity_shift": "若放宽至 90% ES（最惨 10% 均值），指标样本量大、统计方差小，但会混入大量日常温和回调从而冲淡极端崩盘权重；若推高至 99.5% ES，在 250 天历史窗口里只剩 1.25 个样本点，估计误差急剧放大，必须改用极值理论（EVT）参数尾拟合。"
+      },
+      {
+        "item_name": "因子横截面去极值 3 × 1.4826 × MAD",
+        "item_kind": "constant",
+        "exact_value_or_role": "多因子预处理中替代『均值 ± 3σ』的稳健离群值缩尾（Winsorization）边界",
+        "origin_category": "mathematical_definition",
+        "origin_badge": "正态四分位逆函数精确常数",
+        "source_ref": "Hampel (1974) JASA; Rousseeuw & Croux (1993)",
+        "mechanism_detail": "当全市场某只股票市盈率出现 10,000 倍极端离群值时，普通样本均值和标准差 σ 本身就被这一个数拉炸了，导致『均值±3σ』把所有极端值和正常值全包进去而去极值失灵。MAD 定义为 |X_i − median(X)| 的中位数（50% 崩溃点）；而在标准正态分布中 P(|Z| ≤ 0.67449) = 0.50，即正态 MAD = 0.67449σ，取倒数 1 ÷ 0.67449 = 1.4826，故 1.4826 × MAD 就是抗污染的等效标准差 σ̂！",
+        "sensitivity_shift": "若漏乘 1.4826 直接卡 3 × MAD，实际等效只卡了 3 × 0.6745 = 2.02σ，会把横截面上近 4.3% 的真实头部强信号股误当离群值削平；若放大到 6 × 1.4826 × MAD，则财务异常极端股会残留在截面回归中扭曲因子斜率。"
+      },
+      {
+        "item_name": "回测夏普门槛 SR > 2.0 与缩水夏普检验",
+        "item_kind": "threshold",
+        "exact_value_or_role": "衡量每承担 1 单位年化总波动所获取的超额年化收益比值",
+        "origin_category": "benchmark_empirical",
+        "origin_badge": "多重检验极值统计经验线",
+        "source_ref": "Bailey & López de Prado (2014) J Portfolio Management [DOI: 10.3905/jpm.2014.40.5.094]",
+        "mechanism_detail": "若研究员在 5 年纯白噪声随机游走数据（真实夏普为 0）上独立尝试 M = 100 组均线或机器学习超参数并挑出表现最好的那一组，根据极值统计期望 E[max Z] ≈ √(2·ln M)，光靠碰运气挑出的最高年化夏普期望值本身就高达 √(2·ln 100 ÷ 5) ≈ 1.36！因此未经尝试次数 M 与负偏度/高峰度折算的孤立 SR = 1.5–2.0 极可能只是过拟合噪音。",
+        "sensitivity_shift": "回测尝试过的参数组合与因子变体总数 M 每扩大 10 倍，必须通过的最低真实夏普门槛就随 √(ln M) 水涨船高；不记录试验总次数 M 而只汇报最终最优回测，等同于生信里测两万个基因不做 FDR 校正直接拿原始 p < 0.05 发文章。"
+      }
+    ],
+    "operating_envelope": {
+      "when_valid": "① 行情与基本面数据严格满足 <strong>Point-in-Time（历史时点因果快照）</strong>：包涵全部已退市股票历史轨迹、按实际公告发布时间戳解锁财报、分离后复权收益与未复权成交约束；② 回测撮合已扣除符合资金规模的<strong>双边佣金、印花税、买卖价差及流动性冲击滑点</strong>，且涨跌停/停牌无法成交订单严格顺延或拒单；③ 风险评估同时报告<strong>对数几何年化收益（CAGR）、最大水下回撤与恢复期、97.5% CVaR（含高压窗口 Stressed ES）以及经尝试次数校正的缩水夏普比率（DSR）</strong>。",
+      "hard_no_go": "① <strong>严禁对负偏度衍生品/期权卖方/高杠杆套息策略单独使用正态方差夏普比率与分位数 VaR 定仓位</strong>（两者均无法识别尾部非线性爆仓）；② <strong>严禁在多期复利与杠杆资金分配中直接最大化算术期望收益率</strong>（会导致过度杠杆越过 2×Kelly 红线归零）；③ <strong>严禁在全样本数据上做完特征筛选、去极值或标准化后再切分训练集与测试集</strong>（全样本均值/方差本身已泄漏未来分布范围）。",
+      "silent_failure": "<strong>三大最隐蔽的量化静默爆仓现场（代码 0 报错、回测夏普 > 3.0，一上实盘就亏穿）：</strong><br>1. <strong>同根 K 线收盘价产信号即按同根收盘价成交（Close-on-Close 穿越）</strong>：例如用今日收盘价算出 RSI 超卖或日线突破，代码里忘了把持仓权重 `shift(1)` 顺延到次日开盘/均价，等于每天下午 3 点收盘看完答案后时光倒流回 2 点 59 分成交，回测夏普轻松飙上 5.0，实盘直接倒亏。<br>2. <strong>危机时刻资产相关性坍缩至 1（Correlation Breakdown）</strong>：平时回测里股票多头、信用债与商品策略两两相关性仅 0.10，用平静期历史协方差算出的组合 97.5% CVaR 极低，于是放心地上了 4 倍组合杠杆；一旦爆发全市场流动性挤兑（如 2008 年 9 月或 2020 年 3 月），所有风险资产被基金同步抛售换现金，相关性瞬间从 0.10 跳升至 0.90，分散化护盾当场蒸发，实际回撤击穿平静期 CVaR 三倍以上！<br>3. <strong>用前复权价格做低价过滤或均值回归锚点</strong>：无意间把未来多年连续高送转分红的大牛股在十年前打成『超低价股』全数买进，造出年化 50% 的纯时间穿越幻觉。",
+      "required_qc": "策略获批实盘资金前必须通过四道硬核质控锁：① <strong>信号延迟压力测试</strong>：把所有交易信号故意再往后推迟 1 根 K 线成交，若年化超额瞬间从 +30% 暴跌成 −15%，99% 存在同周期未来函数或微观价差反弹假象；② <strong>成本翻倍存活测试</strong>：将滑点与手续费调至实盘预估的 2.0 倍重跑，检验净超额是否依然稳健为正；③ <strong>高压历史窗口压力测试（Stressed CVaR）</strong>：单独截取 2008 金融危机、2015 股灾流动性千股跌停、2020 疫情熔断等极端时段核算最大回撤与 97.5% ES；④ <strong>偏度与峰度体检</strong>：检查日收益序列样本偏度（Skewness），凡显著为负（如 < −0.5）者一律禁止用普通夏普排名，强制按单位 CVaR 收益比（STARR Ratio = CAGR ÷ CVaR）重新裁决。"
+    },
+    "plot_forensics": {
+      "plot_name": "量化策略累计净值曲线（Log-NAV Equity Curve）与水下回撤图法医解剖",
+      "one_element_represents": "图上折线的 <strong>1 个时间切片拐点 (t, Y_t) = 初始投入的 1.00 元本金在扣除截至时刻 t 的全部交易滑点、佣金与融资利息后，按真实可成交仓位逐期复利滚出来的账户净资产（及其相对于历史最高水位线的缩水百分比）</strong>。",
+      "x_axis_math_and_unit": "横轴为 <strong>严格单调递增的自然交易日历时间 t</strong>（必须同时覆盖样本内研发期 In-Sample 与严格冻结参数后的样本外盲测期 Out-of-Sample，并用竖直分界虚线显式标出冻结日，严禁把调参偷看过的区间伪装成样本外）。",
+      "y_axis_math_and_unit": "标准法医级净值图必须采用<strong>上下双联窗纵轴</strong>：上半窗纵轴必须是 <strong>对数刻度累计净值 <code>log₁₀(NAV_t)</code></strong>（绝不能用普通线性轴！因为在对数轴上，从 1 涨到 2 的 +100% 与从 10 涨到 20 的 +100% 高度完全相等，固定年化复利对应固定斜率直线；而在线性轴上，早期从 1.0 亏到 0.5 的腰斩惨剧会被后期涨到 15 的高度挤压成肉眼看不见的一条贴地平线！）；下半窗纵轴为 <strong>水下回撤率 <code>DD_t = (NAV_t ÷ max_{s≤t} NAV_s) − 1</code></strong>（取值 ≤ 0%，直观暴露每一轮亏损的真实深度与爬出泥潭所需的『水下驻留时间』）。",
+      "healthy_svg": "<svg role=\"img\" viewBox=\"0 0 380 250\" xmlns=\"http://www.w3.org/2000/svg\">\n  <defs>\n    <marker id=\"arr-q01-eq-ok\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"5\" markerHeight=\"5\" orient=\"auto\">\n      <path d=\"M 0 1 L 10 5 L 0 9 z\" fill=\"#0F766E\"/>\n    </marker>\n  </defs>\n  <rect width=\"380\" height=\"250\" fill=\"#FAF8F3\"/>\n  <!-- Top Pane: Log-Scale NAV -->\n  <rect x=\"46\" y=\"18\" width=\"314\" height=\"122\" fill=\"#FFFFFF\" stroke=\"#C8C1B4\"/>\n  <text x=\"54\" y=\"34\" font-family=\"PingFang SC, sans-serif\" font-size=\"10.5\" font-weight=\"700\" fill=\"#166534\">上半窗：对数坐标累计净值 (Log₁₀ NAV，扣双边滑点后)</text>\n  <path d=\"M 52 128 L 82 118 L 106 124 L 142 102 L 172 108 L 214 84 L 248 90 L 296 62 L 326 67 L 354 48\" fill=\"none\" stroke=\"#0F766E\" stroke-width=\"2.3\"/>\n  <text x=\"16\" y=\"96\" font-family=\"JetBrains Mono, monospace\" font-size=\"9.5\" fill=\"#3F3F46\" transform=\"rotate(-90 16 96)\">log(NAV)</text>\n  <text x=\"56\" y=\"54\" font-family=\"PingFang SC, sans-serif\" font-size=\"10\" fill=\"#3F3F46\">对数轴上斜率恒定 = 复利年化增速稳定</text>\n\n  <!-- Bottom Pane: Underwater Drawdown -->\n  <rect x=\"46\" y=\"152\" width=\"314\" height=\"72\" fill=\"#FFFFFF\" stroke=\"#C8C1B4\"/>\n  <text x=\"54\" y=\"167\" font-family=\"PingFang SC, sans-serif\" font-size=\"10.5\" font-weight=\"700\" fill=\"#1D4ED8\">下半窗：水下回撤曲线 DD(t) = NAV(t)/Peak(t) − 1</text>\n  <path d=\"M 52 174 L 82 174 L 106 192 L 132 174 L 172 198 L 204 174 L 248 190 L 282 174 L 326 188 L 350 174 Z\" fill=\"#BFDBFE\" stroke=\"#1D4ED8\" stroke-width=\"1.5\"/>\n  <text x=\"20\" y=\"178\" font-family=\"JetBrains Mono, monospace\" font-size=\"9\" fill=\"#3F3F46\">0%</text>\n  <text x=\"12\" y=\"216\" font-family=\"JetBrains Mono, monospace\" font-size=\"9\" fill=\"#3F3F46\">-12%</text>\n  <text x=\"115\" y=\"240\" font-family=\"PingFang SC, sans-serif\" font-size=\"10.5\" fill=\"#18181B\">回撤深度受控且迅速修复创新高（短水下驻留期）</text>\n</svg>",
+      "artifact_svg": "<svg role=\"img\" viewBox=\"0 0 380 250\" xmlns=\"http://www.w3.org/2000/svg\">\n  <defs>\n    <marker id=\"arr-q01-eq-bad\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"5\" markerHeight=\"5\" orient=\"auto\">\n      <path d=\"M 0 1 L 10 5 L 0 9 z\" fill=\"#991B1B\"/>\n    </marker>\n  </defs>\n  <rect width=\"380\" height=\"250\" fill=\"#FAF8F3\"/>\n  <!-- Top Pane: Linear-Scale Deception + Lookahead / Tail Cliff -->\n  <rect x=\"46\" y=\"18\" width=\"314\" height=\"122\" fill=\"#FFFFFF\" stroke=\"#C8C1B4\"/>\n  <text x=\"54\" y=\"34\" font-family=\"PingFang SC, sans-serif\" font-size=\"10.5\" font-weight=\"700\" fill=\"#991B1B\">上半窗：普通线性轴欺骗 + 样本内过拟合 + 实盘断崖</text>\n  <!-- In-sample ruler-straight curve then out-of-sample cliff -->\n  <line x1=\"274\" y1=\"18\" x2=\"274\" y2=\"224\" stroke=\"#991B1B\" stroke-width=\"1.3\" stroke-dasharray=\"4,3\"/>\n  <path d=\"M 52 132 L 110 129 L 165 121 L 215 102 L 252 72 L 274 42 L 284 114 L 315 119 L 352 126\" fill=\"none\" stroke=\"#991B1B\" stroke-width=\"2.3\"/>\n  <text x=\"56\" y=\"116\" font-family=\"PingFang SC, sans-serif\" font-size=\"9.5\" fill=\"#9A3412\">病灶① 早期腰斩 -50% 在线性轴被压成平线</text>\n  <text x=\"172\" y=\"56\" font-family=\"PingFang SC, sans-serif\" font-size=\"9.5\" fill=\"#991B1B\">病灶② 零回撤45°直线(未来函数)</text>\n  <text x=\"278\" y=\"88\" font-family=\"PingFang SC, sans-serif\" font-size=\"9.5\" font-weight=\"700\" fill=\"#991B1B\">上线实盘闪崩!</text>\n\n  <!-- Bottom Pane: Deep Unrecovered Underwater Pit -->\n  <rect x=\"46\" y=\"152\" width=\"314\" height=\"72\" fill=\"#FFFFFF\" stroke=\"#C8C1B4\"/>\n  <path d=\"M 52 172 L 88 212 L 138 172 L 274 172 L 284 218 L 354 220 L 354 172 Z\" fill=\"#FECACA\" stroke=\"#991B1B\" stroke-width=\"1.5\"/>\n  <text x=\"12\" y=\"218\" font-family=\"JetBrains Mono, monospace\" font-size=\"9\" fill=\"#991B1B\">-65%</text>\n  <text x=\"58\" y=\"240\" font-family=\"PingFang SC, sans-serif\" font-size=\"10.5\" fill=\"#991B1B\">病灶③ 水下深坑揭穿早期 -50% 巨亏与样本外尾部爆仓</text>\n</svg>",
+      "forensics_guide": "审阅任何量化路演或 AI 产出的净值图，三招即可拆穿 90% 的包装把戏：① <strong>凡只给普通线性轴净值图、拒不展示对数轴与水下回撤子图者，高度警惕早期巨亏掩盖</strong>（把线性图前两年的微小波纹换算回百分比，往往藏着 −45% 以上的爆仓级回撤，见右图病灶①与③）；② <strong>对数轴上完全没有自然回撤毛刺的『尺子级 45 度光滑斜线』不是神仙，而是未来函数或估值平滑</strong>（真实二级市场受流动性与宏观冲击必然存在阶段性水下回撤，零回撤直线几乎 100% 混入了收盘价穿越或前复权泄漏，一旦越过样本外红线立即断崖跳水，见右图病灶②）；③ <strong>盯紧『收益回撤形态不对称性』</strong>：若平时净值像蚂蚁爬坡一样每天缓慢微涨，却每隔一年半载出现一根垂直向下的断崖长阴线，水下回撤图呈『平顶深井状』，这是典型的负偏度卖尾部风险策略，绝不可被其平时的高夏普迷惑。"
+    },
+    "pipeline_and_verdict": {
+      "pipeline_context": "工业级量化投研与风险组合管理管线上下游数据契约与四大风险度量引擎正面裁决",
+      "upstream_input": "上游承接经 Point-in-Time 审计的<strong>双轨行情与基本面库</strong>（后复权总回报因子算收益 + 未复权实盘价/停牌涨跌停状态算交易可行性 + 按实际披露日对齐的财务截面），经 <code>3 × 1.4826 × MAD</code> 横截面去极值与行业/市值正交化后输出预期超额收益向量与情景损益矩阵。",
+      "downstream_consumer": "下游输入至 <strong>Rockafellar-Uryasev 凸组合优化器与实盘风控网关</strong>：以收缩协方差矩阵或历史/压力情景矩阵为基础，在硬性约束组合 <code>97.5% CVaR ≤ 风控预算上限</code> 及换手冲击成本惩罚下，解出次日目标持仓权重，并按『半凯利原则』设定总资金杠杆上限。",
+      "coupling_warning": "致命错配禁令：严禁上游用未扣滑点的日均中点价训练出高换手 Alpha 因子，下游却在没有换手惩罚与冲击成本模型的均值-方差优化器里满杠杆调仓（优化器会为了千分之一的纸面预期收益每天把全仓翻炒一遍，实盘三个月内被手续费与买卖价差抽干本金）！",
+      "competitors_headers": [
+        "风险与组合度量引擎",
+        "底层数学假设与计算原理",
+        "是否满足次可加性（鼓励分散）",
+        "对肥尾与期权非线性风险敏感度",
+        "组合优化计算复杂度",
+        "硬核选型裁决场景"
+      ],
+      "competitors_rows": [
+        [
+          "<strong>参数正态法 VaR</strong><br>(Variance-Covariance)",
+          "假设资产收益严格服从多元正态分布，直接用 VaR = −μ + z_α · √(wᵀΣw) 闭式计算",
+          "仅在椭圆正态分布特例下勉强成立；一旦资产含期权或信用违约偏态即失效",
+          "极差（彻底抹杀三阶负偏度与四阶肥尾，危机时严重低估爆仓额 3–5 倍）",
+          "极快（二阶锥/二次规划，毫秒级）",
+          "仅限无杠杆、纯大盘宽基线性股票组合的日内快速粗略监控，严禁用于衍生品或高杠杆风控"
+        ],
+        [
+          "<strong>历史模拟法 VaR</strong><br>(Historical VaR)",
+          "零分布形态假设，直接将当前权重代入过去 N 天真实历史涨跌幅排序取第 α 分位点",
+          "<strong>不满足！</strong>（离散分位数非凸且违背次可加性，存在多个局部极小陷阱，无法稳定做组合优化）",
+          "差（仍只看分位门槛那一天，对跨过门槛后的尾部巨亏规模完全失明）",
+          "极难直接优化（非凸阶梯函数，属混合整数规划 NP-hard）",
+          "仅作兼容旧式合规报表的辅助参考，绝不可作为投资组合优化的目标函数或唯一风控闸门"
+        ],
+        [
+          "<strong>历史 / 高压情景 CVaR (ES)</strong><br>(Rockafellar-Uryasev)",
+          "非参数情景驱动，引入辅助变量 ζ 将最惨 (1−α) 尾部平均亏损转化为线性不等式组求解",
+          "<strong>100% 严格满足</strong>（完全符合 Artzner 四公理，且是组合权重 w 的光滑凸函数）",
+          "优秀（尾部每一笔极端亏损的真实金额都按权重进入均值，叠加 2008/2020 高压期后极稳）",
+          "快（纯标准线性规划 LP，数千资产数千情景毫秒至秒级全局最优）",
+          "<strong>现代量化私募、资管多策略组合优化与巴塞尔 FRTB 内部模型法的默认主力引擎</strong>"
+        ],
+        [
+          "<strong>极值理论尾部 CVaR</strong><br>(EVT POT-GPD)",
+          "基于 Pickands-Balkema-de Haan 极值定理，用广义帕累托分布（GPD）参数化拟合超越高阈值的幂律重尾并解析积分求 ES",
+          "满足渐近一致性（专为超低概率幂律肥尾设计）",
+          "顶级（唯一能向样本外外推『过去三年未曾发生过的 99.9% 百年一遇极端崩盘』的方法）",
+          "中等（需极大似然估计形状参数 ξ 并验证阈值稳定性，适合总仓位杠杆风控）",
+          "期权卖方、高频做市商、加密货币高波动策略及全组合最高生存杠杆（防穿仓总闸门）终极核验工具"
+        ]
+      ],
+      "final_verdict": "按资产非线性程度与置信深度直接拍板：<strong>日常多因子股票/期货组合优化与仓位分配，全面弃用一切 VaR，统一采用『当前窗口 CVaR + 历史股灾高压窗口 Stressed CVaR』双约束线性规划（Rockafellar-Uryasev 框架）</strong>；若策略涉及<strong>期权卖方、套息、网格加仓或需要评估 99.5% 以上极端生存底线以设定总账户杠杆</strong>，必须在历史 CVaR 之上再套一层 <strong>极值理论（POT-GPD）重尾外推锁与半凯利杠杆上限</strong>——凡在这两把锁下算出来可能击穿强平线的仓位，无论回测夏普有多高，一律一票否决砍仓！"
+    }
+  },
+  "concept_checks": [
+    {
+      "check_id": "q01_cc1",
+      "question": "一位量化新手回测了一个日频股票策略：年化算术期望超额收益 μ = 20%（0.20），年化波动率 σ = 40%（0.40）。他觉得这个策略每年稳赚 20%，于是跟券商融资上了 3 倍总杠杆（f = 3.0）。请用 Box 1.1 里的复利增长率公式 g(f) ≈ f·μ − 0.5 · f² · σ² 替他手算一下：上了 3 倍杠杆后，他的长期几何年化复利增长率变成了多少？最优满凯利杠杆 f* 和安全的半凯利杠杆分别是多少？",
+      "answer_analysis": "直接代入纸笔算式：已知 μ = 0.20，σ = 0.40（故方差 σ² = 0.40 × 0.40 = 0.16）。当他盲目上 f = 3.0 倍杠杆时：第一项算术期望被放大为 f·μ = 3 × 0.20 = +0.60（+60%）；但第二项波动率复利税按杠杆平方放大为 0.5 × f² × σ² = 0.5 × 9 × 0.16 = 0.72（−72%）！两项相抵，他的长期几何复利增长率 <strong>g(3) ≈ +0.60 − 0.72 = −0.12（即每年净亏损 12%！）</strong>——明明底层是一个每年能赚 20% 的好策略，仅仅因为杠杆加过了头，方差税就把全部利润吃干抹净并倒推他走向破产！再算理论极限满凯利杠杆：f* = μ ÷ σ² = 0.20 ÷ 0.16 = <strong>1.25 倍</strong>（此时最大几何增长率为 1.25×0.20 − 0.5×1.5625×0.16 = 0.25 − 0.125 = +12.5%），死亡归零红线为 2f* = 2.50 倍（3 倍杠杆已越过死亡线！）。考虑到实盘参数估计误差，职业半凯利安全仓位应控制在 0.5 × 1.25 = <strong>0.625（即六成二仓位，根本不该借钱加杠杆）</strong>。"
+    },
+    {
+      "check_id": "q01_cc2",
+      "question": "私募路演展示了一只另类信贷套利基金：过去 252 个交易日几乎天天微涨，算出来的日度夏普比率乘以 √252 后，年化夏普高达 4.2！但你检查它的日收益率序列后发现，因为底层资产每天按昨日价格平滑估值，相邻两天的日收益率存在高达 ρ = +0.50 的正自相关。请根据审计协议 II 中 Andrew Lo (2002) 的方差膨胀系数 (1 + ρ) ÷ (1 − ρ)，手算这只基金扣除平滑水分后的真实年化夏普大概只有多少？",
+      "answer_analysis": "当相邻日收益存在一阶正自相关 ρ = 0.50 时，252 天累计收益的真实年方差不再是 252·σ²，而是大约膨胀了 (1 + ρ) ÷ (1 − ρ) = (1 + 0.50) ÷ (1 − 0.50) = 1.50 ÷ 0.50 = <strong>3.0 倍</strong>！真实年化波动率是天真 √252 估计值的 √3 ≈ 1.732 倍。因此，把水分挤干后，该基金的真实年化夏普比率只有 4.2 ÷ 1.732 ≈ <strong>2.42</strong>（虚增了整整 73%！如果自相关达到 0.80，膨胀倍数更是高达 (1.8÷0.2)=9 倍，真实夏普直接缩水三分之二变成 1.4）。这就是为什么凡看到低流动性资产（私募股权、非标信贷、低频场外期权）汇报超高年化夏普时，第一件事就是查日/月收益的一阶自相关系数。"
+    },
+    {
+      "check_id": "q01_cc3",
+      "question": "在表 1.1 的 10 个交易日账本上，如果某风控经理为了图省事，决定把置信度从 80% 放宽到 70%（即看最惨 30% = 最惨 3 天的门槛与均值），请对照表 1.1 的数字手算一下：此时策略乙（[-30, -2, +3, +4, ...]）的 70% VaR 和 70% ES 分别是多少？两者依然谁能看穿炸弹、谁继续失明？",
+      "answer_analysis": "把策略乙 10 天的亏损额 L = −PnL 从大到小排前 3 名：第 1 惨 D1 亏损 <code>+30 万</code>，第 2 惨 D2 亏损 <code>+2 万</code>，第 3 惨 D3 盈亏为 +3 万（即亏损 <code>L_(3) = −3 万</code>，当天其实是净赚 3 万元）。① <strong>70% VaR（取第 3 惨门槛上的数字）</strong> = <strong>−3.0 万元</strong>（连一分钱亏损都看不见了，居然报告在 70% 门槛日还能净赚 3 万！）；② <strong>70% ES（取最惨 3 天的平均亏损）</strong> = <code>(30 + 2 + (−3)) ÷ 3 = 29 ÷ 3 ≈ +9.67 万元</code>！而同样算法下稳健策略甲前 3 惨亏损为 [+6, +4, +1] 万，70% VaR(甲) = +1.0 万，70% ES(甲) = (6+4+1)÷3 = +3.67 万。结果依旧铁板钉钉：70% VaR 继续把策略乙吹捧得毫无风险（−3 万 < +1 万），而 70% ES（9.67 万 vs 3.67 万）依然死死咬住那颗 −30 万的尾部核弹不放！"
+    }
+  ]
+}

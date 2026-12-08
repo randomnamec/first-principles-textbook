@@ -1,0 +1,1623 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>从订单簿复权到尾部爆仓：量化回测与风险工程第一性原理 — 美式第一性原理电子教材</title>
+  <style>
+    :root {
+      --bg-paper: #FAF8F3;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #F2EFE8;
+      --ink-primary: #18181B;
+      --ink-secondary: #3F3F46;
+      --ink-muted: #6B7280;
+      --border-line: #E2DDD3;
+      --border-strong: #C8C1B4;
+      --accent: #0F766E;
+      --accent-tint: rgba(15, 118, 110, 0.08);
+      --ok-ink: #166534;
+      --ok-bg: #F0FDF4;
+      --warn-ink: #9A3412;
+      --warn-bg: #FFF7ED;
+      --bad-ink: #991B1B;
+      --bad-bg: #FEF2F2;
+      --code-bg: #181A20;
+      --code-ink: #F1F5F9;
+      --font-sans: "PingFang SC", "Hiragino Sans GB", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans CJK SC", sans-serif;
+      --font-serif: "Charter", "Source Serif 4", "Songti SC", "STSong", Georgia, serif;
+      --font-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+    }
+    html[data-theme="dark"] {
+      --bg-paper: #121418;
+      --bg-surface: #1A1D24;
+      --bg-subtle: #222630;
+      --ink-primary: #ECEFF4;
+      --ink-secondary: #CBD5E1;
+      --ink-muted: #94A3B8;
+      --border-line: #2E3442;
+      --border-strong: #475569;
+      --accent: #2DD4BF;
+      --accent-tint: rgba(96, 165, 250, 0.14);
+      --ok-ink: #86EFAC;
+      --ok-bg: rgba(22, 101, 52, 0.24);
+      --warn-ink: #FDBA74;
+      --warn-bg: rgba(154, 52, 18, 0.24);
+      --bad-ink: #FCA5A5;
+      --bad-bg: rgba(153, 27, 27, 0.26);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg-paper);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      line-height: 1.78;
+      font-size: 16.5px;
+      -webkit-font-smoothing: antialiased;
+    }
+    /* Sticky Top Masthead */
+    .top-bar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 24px;
+      background: var(--bg-surface);
+      border-bottom: 2px solid var(--ink-primary);
+    }
+    .brand-group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .edition-tag {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      background: var(--ink-primary);
+      color: var(--bg-surface);
+    }
+    .lens-pill {
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-subtle);
+      color: var(--ink-secondary);
+    }
+    .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .ctrl-btn {
+      cursor: pointer;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .ctrl-btn:hover { border-color: var(--accent); background: var(--accent-tint); }
+    .ctrl-btn.primary-ctrl {
+      background: var(--accent);
+      color: #FFFFFF;
+      border-color: var(--accent);
+    }
+    html[data-theme="dark"] .ctrl-btn.primary-ctrl { color: #0F172A; }
+
+    /* Three-Rail Layout */
+    .book-shell {
+      max-width: 1540px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      gap: 32px;
+      padding: 28px 24px 96px;
+    }
+    .left-rail {
+      position: sticky;
+      top: 68px;
+      align-self: start;
+      max-height: calc(100vh - 88px);
+      overflow-y: auto;
+      padding-right: 10px;
+      border-right: 1px solid var(--border-line);
+    }
+    .anchor-mission-box {
+      padding: 12px 14px;
+      background: var(--bg-subtle);
+      border-left: 3px solid var(--accent);
+      font-size: 13px;
+      line-height: 1.55;
+      margin-bottom: 18px;
+    }
+    .anchor-mission-box strong { display: block; font-size: 11.5px; letter-spacing: 0.05em; color: var(--accent); margin-bottom: 4px; }
+    .nav-heading {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-muted);
+      margin: 0 0 10px;
+    }
+    .nav-ch-block { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px dashed var(--border-line); }
+    .nav-ch-btn {
+      width: 100%;
+      text-align: left;
+      background: none;
+      border: none;
+      padding: 4px 0;
+      cursor: pointer;
+      color: var(--ink-primary);
+    }
+    .nav-ch-btn:disabled { cursor: not-allowed; opacity: 0.58; }
+    .nav-ch-layer { display: block; font-family: var(--font-mono); font-size: 11px; color: var(--accent); font-weight: 700; }
+    .nav-ch-title { display: block; font-size: 13.5px; font-weight: 700; line-height: 1.4; margin-top: 2px; }
+    .nav-sec-list { list-style: none; padding-left: 10px; margin: 6px 0 0; border-left: 2px solid var(--border-line); }
+    .nav-sec-list li { margin: 4px 0; }
+    .nav-sec-link {
+      text-decoration: none;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      display: block;
+      line-height: 1.4;
+    }
+    .nav-sec-link:hover { color: var(--accent); }
+    .nav-special { font-weight: 600; color: var(--accent); }
+    .nav-unlock-hint { font-size: 12px; color: var(--ink-muted); margin: 4px 0 0; line-height: 1.4; }
+
+    /* Chapter Visibility */
+    .hidden-chapter { display: none; }
+    .chapter-hero {
+      max-width: 1040px;
+      padding-bottom: 24px;
+      margin-bottom: 32px;
+      border-bottom: 2px solid var(--ink-primary);
+    }
+    .ch-meta-bar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .ch-no-pill, .ch-time-pill, .ch-ref-pill {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 3px 9px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+    }
+    .ch-no-pill { background: var(--accent); color: #FFF; border-color: var(--accent); font-weight: 700; }
+    html[data-theme="dark"] .ch-no-pill { color: #0F172A; }
+    .ch-main-title {
+      font-family: var(--font-serif);
+      font-size: 32px;
+      line-height: 1.28;
+      margin: 0 0 10px;
+      letter-spacing: -0.01em;
+    }
+    .ch-subtitle { font-size: 17.5px; color: var(--ink-secondary); margin: 0 0 22px; }
+
+    .opening-puzzle-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-left: 5px solid var(--accent);
+      padding: 20px 24px;
+    }
+    .op-kicker { font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; color: var(--accent); letter-spacing: 0.06em; }
+    .op-title { margin: 6px 0 10px; font-size: 19px; }
+    .op-narrative { margin: 0 0 14px; color: var(--ink-secondary); }
+    .op-questions { background: var(--bg-subtle); padding: 12px 16px; font-size: 14.5px; }
+    .op-questions ul { margin: 6px 0 0; padding-left: 20px; }
+
+    /* Center + Right Margin Note Grid */
+    .fp-section { margin-bottom: 48px; }
+    .sec-header { max-width: 760px; margin-bottom: 18px; }
+    .sec-num { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--accent); letter-spacing: 0.07em; }
+    .sec-title { font-family: var(--font-serif); font-size: 24px; margin: 4px 0 6px; line-height: 1.32; }
+    .sec-epigraph { margin: 0; font-size: 14.5px; color: var(--ink-muted); font-weight: 500; }
+
+    .three-rail-row {
+      display: grid;
+      grid-template-columns: minmax(0, 740px) 285px;
+      gap: 28px;
+      align-items: start;
+      margin-bottom: 16px;
+    }
+    .fp-para {
+      margin: 0;
+      text-align: justify;
+      color: var(--ink-primary);
+    }
+    .pin-q-btn {
+      cursor: pointer;
+      font-size: 11.5px;
+      padding: 2px 7px;
+      margin-left: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-subtle);
+      color: var(--ink-muted);
+      border-radius: 2px;
+      vertical-align: middle;
+      opacity: 0.65;
+      transition: opacity 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .pin-q-btn:hover { opacity: 1; color: var(--accent); border-color: var(--accent); }
+
+    .margin-cell { display: flex; flex-direction: column; gap: 10px; }
+    .margin-note-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-line);
+      border-top: 3px solid var(--accent);
+      padding: 10px 12px;
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+    .mn-term { font-weight: 700; font-size: 13px; color: var(--ink-primary); margin-bottom: 4px; }
+    .mn-row { color: var(--ink-secondary); margin-bottom: 3px; }
+    .mn-k {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 0 4px;
+      margin-right: 5px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-line);
+    }
+    .mn-anchor {
+      margin-top: 5px;
+      padding-top: 5px;
+      border-top: 1px dashed var(--border-line);
+      color: var(--ink-primary);
+      font-weight: 500;
+    }
+
+    /* Figures */
+    .chapter-svg-figure {
+      max-width: 1040px;
+      margin: 22px 0 26px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      padding: 16px 18px;
+    }
+    .fig-svg-wrap svg { width: 100%; height: auto; display: block; }
+    .fig-caption {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-line);
+      font-size: 13.5px;
+      color: var(--ink-secondary);
+      line-height: 1.6;
+    }
+
+    /* Four + One American Textbook Boxes */
+    .fp-box {
+      max-width: 1040px;
+      margin: 20px 0;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+    }
+    .box-prereq { border-left: 5px solid #0F766E; }
+    .box-history { border-left: 5px solid #B45309; }
+    .box-deep { border-left: 5px solid #1D4ED8; }
+    .box-project { border-left: 5px solid #6D28D9; }
+    .box-patch { border-left: 5px solid #BE185D; }
+    .fp-box-summary {
+      cursor: pointer;
+      list-style: none;
+      padding: 13px 18px;
+      background: var(--bg-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .fp-box-summary::-webkit-details-marker { display: none; }
+    .fp-box-kicker {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      margin-right: 10px;
+      padding: 2px 7px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+    }
+    .fp-box-title { font-weight: 700; font-size: 15.5px; }
+    .fp-box-toggle-hint { font-size: 12px; color: var(--ink-muted); white-space: nowrap; }
+    .fp-box-body { padding: 16px 20px 18px; }
+    .fp-box-toolbar { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+    .box-para { margin: 0 0 12px; font-size: 15px; }
+    .fp-code {
+      background: var(--code-bg);
+      color: var(--code-ink);
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.6;
+      margin: 12px 0;
+    }
+    .box-citations { font-size: 13px; color: var(--ink-secondary); background: var(--bg-subtle); padding: 10px 14px; margin-top: 10px; }
+    .box-citations ul { margin: 4px 0 0; padding-left: 18px; }
+
+    /* Hand-Calculation 5-Stage Sandbox */
+    .hand-calc-workbench {
+      max-width: 1040px;
+      margin: 40px 0;
+      border: 2px solid var(--ink-primary);
+      background: var(--bg-surface);
+    }
+    .hc-masthead {
+      padding: 18px 22px;
+      background: var(--bg-subtle);
+      border-bottom: 2px solid var(--ink-primary);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .hc-eyebrow { font-family: var(--font-mono); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: var(--accent); display: block; }
+    .hc-title { margin: 4px 0 0; font-family: var(--font-serif); font-size: 22px; }
+    .hc-verified-pill {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 5px 10px;
+      background: var(--ok-bg);
+      color: var(--ok-ink);
+      border: 1px solid var(--ok-ink);
+      font-weight: 600;
+    }
+    .hc-stage { padding: 20px 22px; border-bottom: 1px solid var(--border-line); }
+    .hc-stage:last-child { border-bottom: none; }
+    .hc-stage-tag {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      background: var(--ink-primary);
+      color: var(--bg-surface);
+      margin-bottom: 10px;
+    }
+    .hc-stage-naive { background: var(--warn-bg); }
+    .naive-calc-box {
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      padding: 12px 14px;
+      background: var(--bg-surface);
+      border-left: 4px solid var(--warn-ink);
+      margin: 10px 0;
+    }
+    .naive-verdict { color: var(--warn-ink); margin: 8px 0 0; }
+
+    .table-caption { font-weight: 700; font-size: 14px; margin-bottom: 8px; }
+    .table-scroll { overflow-x: auto; }
+    .fp-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin-bottom: 10px;
+    }
+    .fp-table th, .fp-table td {
+      border: 1px solid var(--border-strong);
+      padding: 8px 11px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .fp-table th { background: var(--bg-subtle); font-weight: 700; }
+    .fp-table tr.hi-source-row td {
+      background: var(--accent-tint);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    .trap-list { margin: 8px 0 0; padding-left: 20px; font-size: 13.5px; color: var(--ink-secondary); }
+
+    .stepper-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .step-pill-bar { display: flex; gap: 5px; flex-wrap: wrap; }
+    .step-pill, .stepper-nav-btn, .stepper-all-btn {
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+    }
+    .step-pill.active { background: var(--accent); color: #FFF; border-color: var(--accent); }
+    html[data-theme="dark"] .step-pill.active { color: #0F172A; }
+    .hidden-step { display: none; }
+    .step-detail-card {
+      border: 1px solid var(--accent);
+      background: var(--bg-subtle);
+      padding: 16px 18px;
+      margin-bottom: 10px;
+    }
+    .step-card-header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .step-badge { font-family: var(--font-mono); font-size: 11px; font-weight: 700; padding: 2px 7px; background: var(--accent); color: #FFF; }
+    html[data-theme="dark"] .step-badge { color: #0F172A; }
+    .step-target-tag { margin-left: auto; font-family: var(--font-mono); font-size: 12px; color: var(--ink-secondary); }
+    .step-calc-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+    .calc-label { display: block; font-size: 11.5px; font-weight: 700; color: var(--ink-muted); margin-bottom: 3px; }
+    .calc-val { background: var(--bg-surface); padding: 8px 10px; border: 1px solid var(--border-line); font-size: 13.5px; }
+    .mono-calc { font-family: var(--font-mono); }
+    .calc-res { font-family: var(--font-mono); font-weight: 700; color: var(--accent); font-size: 15px; }
+    .step-intuition { margin: 8px 0 0; font-size: 14px; }
+
+    /* Your Turn Masked Cells */
+    .yt-trigger-btn {
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 8px;
+      background: var(--accent-tint);
+      color: var(--accent);
+      border: 1px dashed var(--accent);
+    }
+    .yt-revealed-val { font-family: var(--font-mono); font-weight: 700; color: var(--ok-ink); }
+    .hidden { display: none !important; }
+    .yt-card {
+      margin-top: 12px;
+      padding: 14px 16px;
+      border: 1px dashed var(--accent);
+      background: var(--bg-subtle);
+    }
+    .yt-card-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+    .yt-prompt { margin: 0 0 8px; font-size: 13.5px; }
+    .yt-input-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .yt-input {
+      padding: 6px 10px;
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      width: 180px;
+    }
+    .yt-check-btn {
+      cursor: pointer;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      background: var(--accent);
+      color: #FFF;
+      border: none;
+    }
+    html[data-theme="dark"] .yt-check-btn { color: #0F172A; }
+    .yt-feedback { font-size: 13px; font-weight: 700; }
+    .yt-derivation { margin-top: 10px; padding: 10px 12px; background: var(--bg-surface); border-left: 3px solid var(--ok-ink); font-size: 13.5px; }
+
+    /* Local CSS Mathematical Equations */
+    .formula-display-card {
+      padding: 20px 24px;
+      margin: 12px 0 16px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-strong);
+      text-align: center;
+      overflow-x: auto;
+    }
+    .fp-eq {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-family: var(--font-serif);
+      font-size: 21px;
+    }
+    .eq-frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      margin: 0 4px;
+    }
+    .eq-num { border-bottom: 1.8px solid var(--ink-primary); padding: 0 6px 2px; line-height: 1.25; }
+    .eq-den { padding: 2px 6px 0; line-height: 1.25; }
+    .eq-sym {
+      cursor: pointer;
+      padding: 1px 5px;
+      border-radius: 3px;
+      border-bottom: 2px dotted var(--accent);
+      transition: background 0.15s;
+    }
+    .eq-sym:hover, .eq-sym.sym-active {
+      background: var(--accent);
+      color: #FFF;
+    }
+    html[data-theme="dark"] .eq-sym:hover, html[data-theme="dark"] .eq-sym.sym-active { color: #0F172A; }
+    .sym-map-row.sym-active td { background: var(--accent-tint); border-color: var(--accent); font-weight: 600; }
+    .hover-tip { font-size: 13px; color: var(--ink-muted); }
+
+    .genealogy-consensus-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 16px;
+      margin-top: 16px;
+    }
+    .genealogy-card, .consensus-card {
+      padding: 16px 18px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      font-size: 14px;
+    }
+    .gc-label { font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; margin-bottom: 8px; color: var(--ink-muted); }
+    .consensus-badge { font-weight: 700; font-size: 14.5px; padding: 6px 10px; margin-bottom: 10px; border: 1px solid currentColor; }
+    .cons-green .consensus-badge { color: var(--ok-ink); background: var(--ok-bg); }
+    .cons-yellow .consensus-badge { color: var(--warn-ink); background: var(--warn-bg); }
+    .cons-red .consensus-badge { color: var(--bad-ink); background: var(--bad-bg); }
+    .dissent-list ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+
+    /* Five Deep-Audit Protocols */
+    .audit-dashboard { max-width: 1040px; margin: 44px 0; }
+    .audit-banner {
+      padding: 18px 22px;
+      background: var(--ink-primary);
+      color: var(--bg-surface);
+    }
+    .audit-banner .hc-eyebrow { color: #FBBF24; }
+    .audit-banner h3 { margin: 4px 0 0; font-size: 20px; }
+    .audit-panel {
+      border: 1px solid var(--border-strong);
+      border-top: none;
+      background: var(--bg-surface);
+      padding: 20px 22px;
+    }
+    .audit-panel-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .audit-num {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 3px 8px;
+      background: var(--accent);
+      color: #FFF;
+    }
+    html[data-theme="dark"] .audit-num { color: #0F172A; }
+    .audit-panel-head h4 { margin: 0; font-size: 17.5px; }
+
+    .mech-five-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .mech-card { padding: 12px 14px; background: var(--bg-subtle); border: 1px solid var(--border-line); font-size: 14px; }
+    .mech-card-wide { grid-column: 1 / -1; border-left: 4px solid var(--accent); }
+    .mech-q { display: block; font-weight: 700; font-size: 13px; color: var(--accent); margin-bottom: 6px; }
+    .mech-card p { margin: 0; }
+
+    .mini-tag { display: inline-block; font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-muted); }
+    .origin-pill {
+      display: inline-block;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      background: var(--accent-tint);
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      margin-bottom: 4px;
+    }
+
+    .envelope-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .env-card { padding: 14px 16px; border: 1px solid var(--border-strong); font-size: 14px; }
+    .env-card p { margin: 6px 0 0; }
+    .env-title { font-weight: 700; font-size: 14.5px; }
+    .env-valid { background: var(--ok-bg); border-color: var(--ok-ink); }
+    .env-nogo { background: var(--bg-subtle); }
+    .env-silent { background: var(--bad-bg); border: 2px solid var(--bad-ink); grid-column: 1 / -1; }
+    .env-silent .env-title { color: var(--bad-ink); }
+    .env-qc { background: var(--warn-bg); border-color: var(--warn-ink); grid-column: 1 / -1; }
+
+    .plot-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .plot-meta-item { padding: 12px 14px; background: var(--bg-subtle); border: 1px solid var(--border-line); font-size: 13.5px; }
+    .plot-meta-item p { margin: 4px 0 0; }
+    .dual-svg-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 14px;
+    }
+    .svg-card { margin: 0; padding: 12px; border: 1px solid var(--border-strong); background: var(--bg-paper); }
+    .svg-card svg { width: 100%; height: auto; display: block; }
+    .svg-tag { font-family: var(--font-mono); font-size: 12px; font-weight: 700; margin-bottom: 8px; padding: 3px 8px; display: inline-block; }
+    .tag-ok { background: var(--ok-bg); color: var(--ok-ink); border: 1px solid var(--ok-ink); }
+    .tag-bad { background: var(--bad-bg); color: var(--bad-ink); border: 1px solid var(--bad-ink); }
+    .forensics-guide-box { padding: 12px 16px; background: var(--bg-subtle); border-left: 4px solid var(--accent); font-size: 14px; }
+
+    .coupling-strip { display: flex; align-items: stretch; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+    .coup-node { flex: 1; min-width: 240px; padding: 12px 14px; background: var(--bg-subtle); border: 1px solid var(--border-line); font-size: 13.5px; }
+    .coup-arrow { display: flex; align-items: center; font-weight: 700; color: var(--accent); font-size: 20px; }
+    .coupling-warn { font-size: 13.5px; color: var(--warn-ink); margin: 0 0 14px; }
+    .verdict-callout { padding: 14px 16px; background: var(--accent-tint); border-left: 4px solid var(--accent); font-size: 14.5px; }
+
+    /* Concept checks & References */
+    .concept-checks-sec, .refs-sec { max-width: 1040px; margin: 36px 0; }
+    .cc-card { border: 1px solid var(--border-strong); background: var(--bg-surface); margin-bottom: 10px; }
+    .cc-summary { cursor: pointer; padding: 12px 16px; background: var(--bg-subtle); font-size: 14.5px; }
+    .cc-answer { padding: 14px 18px; font-size: 14.5px; border-top: 1px solid var(--border-line); }
+    .refs-list { font-size: 13.5px; color: var(--ink-secondary); padding-left: 20px; }
+    .refs-list li { margin-bottom: 8px; }
+    .ref-id { font-family: var(--font-mono); font-size: 12px; color: var(--accent); }
+
+    /* Question Notebook Modal / Drawer */
+    .q-drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      z-index: 90;
+      display: flex;
+      justify-content: flex-end;
+    }
+    .q-drawer {
+      width: min(520px, 94vw);
+      height: 100%;
+      background: var(--bg-surface);
+      border-left: 2px solid var(--ink-primary);
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+    }
+    .q-drawer-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-line); padding-bottom: 10px; }
+    .q-form-box { background: var(--bg-subtle); padding: 12px 14px; border: 1px solid var(--border-strong); }
+    .q-textarea {
+      width: 100%;
+      min-height: 78px;
+      margin-top: 6px;
+      padding: 8px 10px;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+    }
+    .q-item-card { border: 1px solid var(--border-line); padding: 10px 12px; margin-bottom: 8px; background: var(--bg-paper); font-size: 13.5px; }
+    .q-item-meta { font-family: var(--font-mono); font-size: 11px; color: var(--accent); margin-bottom: 4px; display: flex; justify-content: space-between; }
+
+    @media (max-width: 1180px) {
+      .three-rail-row { grid-template-columns: 1fr; gap: 10px; }
+      .margin-cell { flex-direction: row; flex-wrap: wrap; }
+      .margin-note-card { flex: 1 1 260px; }
+    }
+    @media (max-width: 900px) {
+      .book-shell { grid-template-columns: 1fr; }
+      .left-rail { position: static; max-height: none; border-right: none; border-bottom: 1px solid var(--border-line); padding-bottom: 16px; }
+      .mech-five-grid, .envelope-grid, .plot-meta-grid, .dual-svg-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top-bar">
+    <div class="brand-group">
+      <span class="edition-tag">First-Principles Textbook · Fin-Quant × Math Edition v1.0</span>
+      <span class="lens-pill">📈 金融学 · 投资学 · 量化与风险工程透镜</span>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="ctrl-btn" id="btnToggleMode" data-mode="core">🔍 切换：全展开牛角尖模式</button>
+      <button type="button" class="ctrl-btn" id="btnToggleTheme">🌙 夜读墨色</button>
+      <button type="button" class="ctrl-btn primary-ctrl" id="btnOpenDrawer">📌 牛角尖追问本 (<span id="qCountBadge">0</span>)</button>
+    </div>
+  </header>
+
+  <div class="book-shell">
+    <aside class="left-rail">
+      <div class="anchor-mission-box">
+        <strong>REVERSE-ENGINEERED GOAL</strong>
+        逆向目标：从最基础的买卖撮合与小学加减乘除出发，彻底算穿 AI 量化回测报告里的复权未来函数、√252 年化失真、VaR 尾部失明与惩罚分散化悖论、CVaR (ES) 纸笔全手算及对数净值回撤图鉴伪
+      </div>
+      <h2 class="nav-heading">Syllabus &amp; Dependency Tree</h2>
+      
+        <div class="nav-ch-block nav-ch-published">
+          <button type="button" class="nav-ch-btn" data-switch-ch="ch01">
+            <span class="nav-ch-layer">Chapter 01 · 核心样板（已编译） · 已编译</span>
+            <span class="nav-ch-title">收益与风险的幻觉：复权微观陷阱、波动率损耗、VaR 崩塌与 CVaR 纸笔全手算</span>
+          </button>
+          <ul class="nav-sec-list"><li><a href="#ch01_s1" class="nav-sec-link" data-jump-ch="ch01">1.1 从撮合引擎到回测收益表：屏幕『收盘价』背后的三重微观失真与复利方差税</a></li><li><a href="#ch01_s2" class="nav-sec-link" data-jump-ch="ch01">1.2 撕下尾部炸弹伪装：为什么 VaR 对黑天鹅失明且惩罚分散化，而 CVaR 能守住风控底线？</a></li><li><a href="#ledger_q01_var_cvar_subadd" class="nav-sec-link nav-special" data-jump-ch="ch01">🧮 五步纸笔手算沙盘</a></li><li><a href="#audit_ch01" class="nav-sec-link nav-special" data-jump-ch="ch01">🔬 五大钻牛角尖审计</a></li></ul>
+        </div>
+        
+        <div class="nav-ch-block nav-ch-planned">
+          <button type="button" class="nav-ch-btn" disabled title="待逐章撰写的规划章节">
+            <span class="nav-ch-layer">Chapter 02 · 因子工程（规划） · 规划中</span>
+            <span class="nav-ch-title">横截面信号清洗：财报时点对齐（PIT）、1.4826×MAD 去极值与行业市值正交中性化手算</span>
+          </button>
+          <p class="nav-unlock-hint">解开 3 月底偷看一季报的隐蔽穿越，以及 OLS 残差中性化矩阵投影的每一步手算</p>
+        </div>
+        
+        <div class="nav-ch-block nav-ch-planned">
+          <button type="button" class="nav-ch-btn" disabled title="待逐章撰写的规划章节">
+            <span class="nav-ch-layer">Chapter 03 · 组合优化（规划） · 规划中</span>
+            <span class="nav-ch-title">误差最大化器解毒：Ledoit-Wolf 协方差收缩、冲击成本平方根律与风险平价手算</span>
+          </button>
+          <p class="nav-unlock-hint">解开马科维茨优化为何在实盘把仓位全押在噪声股上，以及如何把 CVaR 转化为线性规划求解</p>
+        </div>
+        
+        <div class="nav-ch-block nav-ch-planned">
+          <button type="button" class="nav-ch-btn" disabled title="待逐章撰写的规划章节">
+            <span class="nav-ch-layer">Chapter 04 · 防过拟合（规划） · 规划中</span>
+            <span class="nav-ch-title">回测炼金术审判：多重检验数据窥探、组合净化交叉验证（CPCV）与缩水夏普比率手算</span>
+          </button>
+          <p class="nav-unlock-hint">解开尝试 200 组参数挑出夏普 2.5 策略时的真实显著性概率计算</p>
+        </div>
+        
+    </aside>
+
+    <main class="reading-canvas">
+      
+    <article class="fp-chapter active-chapter" id="chapter_ch01" data-chapter-id="ch01">
+      <header class="chapter-hero">
+        <div class="ch-meta-bar">
+          <span class="ch-no-pill">CHAPTER 1</span>
+          <span class="ch-time-pill">⏱ 深度精读约 42 分钟</span>
+          <span class="ch-ref-pill">📖 6 篇一手文献锚定</span>
+        </div>
+        <h1 class="ch-main-title">收益与风险的幻觉：复权微观陷阱、波动率损耗、VaR 崩塌与 CVaR 纸笔全手算</h1>
+        <p class="ch-subtitle">从交易所限价订单簿、前复权未来函数，到 10 交易日账本手算证明 VaR 惩罚分散化与净值图法医鉴伪</p>
+
+        <div class="opening-puzzle-card">
+          <div class="op-kicker">OPENING PUZZLE · 历史与实战悬念引入</div>
+          <h3 class="op-title">开篇悬念：年化 38%、夏普 3.4、日度 95% VaR 仅 1.2% 的 AI 量化策略，为何上线第 19 天就穿仓清盘？</h3>
+          <p class="op-narrative">设想你让 AI 在过去十年的股票与期权日线数据上挖掘量化策略。不到半小时，AI 交出一份令人血脉偾张的回测报告：年化收益率 38%，夏普比率高达 3.4，风控指标『95% 日度在险价值（VaR）』显示有 95% 的把握单日亏损不超过本金的 1.2%，净值曲线像一把尺子斜着指向右上角。你满怀信心投入 100 万真金白银并按风控建议上了 2 倍杠杆。前 18 个交易日账户每天稳稳进账几千元；到了第 19 天，市场突发流动性闪崩，你的账户在短短下午半小时内单日暴亏 60%，直接击穿券商强平线出局。复盘代码时你才惊出一身冷汗：首先，AI 下载了『前复权收盘价』并写了一句『剔除股价低于 5 元的垃圾股』，在毫不知情中偷看了未来十年的高送转大牛股名单；其次，AI 为了刷高夏普比率，自动选出了一种『平时天天捡硬币赚小钱、极小概率一次赔光底裤』的负偏度策略，而传统的 95% VaR 风控仪对那最致命的 5% 极端尾部天生完全失明！行情表里的价格究竟是怎么撮合与复权的？为什么算术平均赚钱的策略在复利下会亏钱？为什么统治华尔街二十年的 VaR 甚至会在数学上阻挠你分散投资，最终迫使全球银行业监管委员会（巴塞尔协议 III）将其废黜并换上 Expected Shortfall（CVaR）？</p>
+          <div class="op-questions">
+            <strong>读完本章，你将彻底算清并回答以下牛角尖问题：</strong>
+            <ul><li>交易所限价订单簿（LOB）的买卖价差、平方根冲击成本以及『前复权 vs 后复权』分别在回测数据里埋下了什么失真与未来函数？</li><li>为什么『奇数年涨 50%、偶数年跌 40%』算术平均每年赚 +5%，真实本金滚两轮却净亏 10%？波动率 σ 是怎样像收税一样吞噬几何复利的？</li><li>只用纸和笔，如何在 10 个交易日的整数账本上手算证明 VaR 的两大死穴：对尾部巨亏失明，以及违背次可加性（分散投资反而导致 VaR 暴增）？</li><li>Expected Shortfall（CVaR）如何用『最惨尾部平均损失』修复一致性风险四公理？巴塞尔协议 III 为什么偏偏选定 97.5% ES 接替旧版 99% VaR？</li><li>拿到任何量化净值图，为什么绝不能看普通线性坐标轴？如何通过对数净值轴与水下回撤图一眼识破过拟合、未来函数与尾部炸弹？</li></ul>
+          </div>
+        </div>
+      </header>
+
+      <section class="fp-section" id="ch01_s1">  <div class="sec-header">    <span class="sec-num">SECTION 1.1</span>    <h2 class="sec-title">从撮合引擎到回测收益表：屏幕『收盘价』背后的三重微观失真与复利方差税</h2>    <p class="sec-epigraph">🎯 本节攻坚问题：为什么回测软件里干干净净的一列历史收盘价，直接拿来算买卖涨跌幅就已经掉进了流动性与时间穿越陷阱？</p>  </div>  <div class="three-rail-row" id="ch01_s1_p1">  <div class="prose-cell">    <p class="fp-para">初学者写量化代码时，最容易把 CSV 表格里的『每日收盘价 10.00 元』当成像超市矿泉水标价一样可以按这个价格无限量买进卖出的客观常数。回到证券或期货交易所机房的物理现场，市场上根本不存在一个统一的标价牌，只存在一张实时跳动的双边队列账本——<strong>限价订单簿（Limit Order Book, LOB）</strong>。所有急着想低价买进的挂单按价格从高到低排在买方队列（最高买价即『买一 Bid』，比如 <code>9.99 元 × 30 手</code>），所有想高价卖出的挂单按价格从低到高排在卖方队列（最低卖价即『卖一 Ask』，比如 <code>10.01 元 × 20 手</code>），中间隔着一条无人成交的鸿沟，称为 <strong>买卖价差（Bid-Ask Spread）</strong>。行情软件上显示的『10.00 元收盘价』，仅仅是下午三点闭市前最后一秒某位散户成交的 1 手（100 股，仅一千元）边际价格。一旦你的实盘策略带着 100 万资金发出立即买入指令，瞬间就会把卖一的 20 手吃光，紧接着向上吃穿卖二（<code>10.08 元</code>）、卖三（<code>10.18 元</code>），你自己的买单亲手把成交均价推高了近 1.5%！实证微观结构研究表明，大单引起的<strong>市场冲击成本（Market Impact）</strong>并非线性，而是近似与你的交易量占当日市场总成交量比例的平方根成正比——忽略这层物理摩擦的高换手策略，回测赚的全是订单簿上根本不存在的幽灵流动性。      <button type="button" class="pin-q-btn inline-pin"         data-ch="ch01" data-sec="ch01_s1" data-block="ch01_s1_p1"         data-excerpt="初学者写量化代码时，最容易把 CSV 表格里的『每日收盘价 10.00 元』当成像超市矿泉水标价一样可以按这个价格无限量买进卖出的客观常数。回到" title="在此段旁记下你的牛角尖追问">📌 追问</button>    </p>  </div>  <div class="margin-cell"><aside class="margin-note-card"><div class="mn-term">Limit Order Book &amp; Bid-Ask Spread（限价订单簿与买卖价差）</div><div class="mn-row"><span class="mn-k">词源</span>limit（限定最高买价或最低卖价）+ spread（最优买价与最优卖价之间的裂口宽度）</div><div class="mn-row"><span class="mn-k">实体</span>交易所撮合内存里按『价格优先、时间优先』排列的未成交买卖挂单深度队列</div><div class="mn-anchor">就像二手房中介墙上的报价单：买家最高只肯出 999 万（买一），房东最低非要 1001 万（卖一）；你想立刻成交就必须自己掏腰包跨过这 2 万的差价，买得越多还得连更贵楼层的挂牌一起扫光。</div></aside></div></div><div class="three-rail-row" id="ch01_s1_p2">  <div class="prose-cell">    <p class="fp-para">跨过当日撮合摩擦后，只要把时间轴拉长到几个月或几年，第二道更隐蔽的制度陷阱就会浮出水面：<strong>除权除息（Corporate Actions）与复权方向</strong>。假设某只股票昨天收盘 <code>20.00 元</code>，今天公司执行『每 10 股送 10 股』（股数翻倍，总市值不变），交易所会在今天开盘前把它的基准参考价强制砍半为 <code>10.00 元</code>。如果不做复权直接用今天收盘价除以昨天收盘价，代码会算出『单日暴跌 50%』的荒唐假摔。为了把断开的价格重新接起来，行情软件提供了两种接法：一种叫 <strong>后复权（Backward Adjustment）</strong>，保持历史上市第一天的真实价格不变，每次遇到分红送股就把当日及之后的净值乘上扩股与红利再投资倍数一路向右累乘；另一种叫 <strong>前复权（Forward Adjustment）</strong>，以今天最新股价为锚，反过来把过去十年的所有历史价格统统除以未来的累计送股倍数。      <button type="button" class="pin-q-btn inline-pin"         data-ch="ch01" data-sec="ch01_s1" data-block="ch01_s1_p2"         data-excerpt="跨过当日撮合摩擦后，只要把时间轴拉长到几个月或几年，第二道更隐蔽的制度陷阱就会浮出水面：除权除息（Corporate Actions）与复权方向" title="在此段旁记下你的牛角尖追问">📌 追问</button>    </p>  </div>  <div class="margin-cell"><aside class="margin-note-card"><div class="mn-term">Corporate Action &amp; Ex-Dividend（除权除息）</div><div class="mn-row"><span class="mn-k">词源</span>拉丁前缀 ex-（剥离、不含）+ dividend（待分配红利）</div><div class="mn-row"><span class="mn-k">实体</span>上市公司因派发现金股息或送转拆股，在股权登记日次日对股票名义挂牌单价实施的等市值向下折算</div><div class="mn-anchor">你手里一张 100 元大钞被银行换成了两张 50 元纸币——单张面额掉了一半，但你口袋里的总财富一分钱没少。</div></aside><aside class="margin-note-card"><div class="mn-term">Forward vs. Backward Adjustment（前复权与后复权）</div><div class="mn-row"><span class="mn-k">词源</span>forward/backward 指以时间轴哪一端为固定锚点向另一端折算</div><div class="mn-row"><span class="mn-k">实体</span>前复权固定当前现价并回溯改写全部历史名义价；后复权固定历史首发价并按时序因果向右累积红利再投资份额</div><div class="mn-anchor">后复权是『1990 年投进 1 块钱一路分红滚雪球到今天值多少钱』的真实时光机；前复权则是拿今天的尺子倒回去篡改古人的账本。</div></aside></div></div><div class="three-rail-row" id="ch01_s1_p3">  <div class="prose-cell">    <p class="fp-para">无数 AI 生成的量化脚本正是死在『前复权』这三个字上！来看一个触目惊心的算术现场：某股票在 2020 年的真实交易价格是 <code>12.00 元</code>；因为在随后五年里业绩爆发，公司连续三次实施『10 送 10』（累计股数扩大 <code>2³ = 8</code> 倍）。站在五年后的今天下载『前复权历史数据』，这只股票在 2020 年的价格就会被数据库悄悄改写成 <code>12.00 ÷ 8 = 1.50 元</code>！假如你的回测策略里写了一句看似极合理的风控规则：『为防退市壳资源风险，剔除当日股价低于 5 元的低价股』，在真实的 2020 年现场它是 12 元，你本来一定会买进；可在前复权回测里它变成了 1.50 元被当场剔除——反过来，如果你写的是『专买低于 3 元的超跌低价股』，你的代码在 2020 年挑中的『1.50 元仙股』，居然全是在未来五年会连翻八倍做三次高送转的超级大牛股！这种把未来才发生的分红送股或未来才披露的财报数字提前泄漏给历史决策点的错误，就是量化回测头号死罪——<strong>未来函数（Look-Ahead Bias）</strong>。铁律只有一条：<strong>算收益率和净值增长一律用『后复权累计净值因子』，算价格门槛、涨跌停最小价位（1 分钱 Tick）和成交手数一律用『当日未复权真实成交价』，两套字段严禁混用。</strong>      <button type="button" class="pin-q-btn inline-pin"         data-ch="ch01" data-sec="ch01_s1" data-block="ch01_s1_p3"         data-excerpt="无数 AI 生成的量化脚本正是死在『前复权』这三个字上！来看一个触目惊心的算术现场：某股票在 2020 年的真实交易价格是 12.00 元；因为" title="在此段旁记下你的牛角尖追问">📌 追问</button>    </p>  </div>  <div class="margin-cell"><aside class="margin-note-card"><div class="mn-term">Look-Ahead Bias（未来函数 / 前视偏差）</div><div class="mn-row"><span class="mn-k">词源</span>look-ahead（向时间轴前方偷看）+ bias（系统性偏差）</div><div class="mn-row"><span class="mn-k">实体</span>在历史时刻 t 的交易决策信号中，直接或间接使用了时刻 t+k (k &gt; 0) 才产生或才公开披露的信息</div><div class="mn-anchor">拿着今晚八点才开奖的彩票号码，假装自己在下午五点买了一注——回测净值曲线越像 45 度无回撤直线，越说明代码里漏进了未来信息。</div></aside></div></div><div class="three-rail-row" id="ch01_s1_p4">  <div class="prose-cell">    <p class="fp-para">就算你完美避开了滑点与复权穿越，拿到了干净真实的单期收益率序列，直觉还会给你挖下第三个大坑：<strong>用单期算术平均收益率去预测长期财富</strong>。假设有一只高弹性资产，第 1 年大涨 <code>+50%</code>，第 2 年下跌 <code>−40%</code>，如此交替循环。如果一个投资顾问按单期算术平均给你汇报：<code>(+50% − 40%) ÷ 2 = +5.0%</code>，听起来每年平均稳赚 5%！可你掏出 100 万本金实盘滚两年的真实账面却是：第 1 年末变成 <code>100 × 1.50 = 150 万</code>，第 2 年末在此基础上跌去四成，变成 <code>150 × 0.60 = 90 万</code>——<strong>算术平均每年赚 5%，真金白银却净亏了 10%！</strong>更可怕的是盲目加杠杆：有人觉得『既然平均回报是正的 +5%，我上 2 倍杠杆岂不是赚 +10%？』——上了 2 倍杠杆后，第 1 年涨 <code>+100%</code>（100 万变 200 万），第 2 年跌 <code>−80%</code>（<code>200 × 0.20 = 40 万</code>），短短一轮就灰飞烟灭了 60% 本金！这种只要存在波动、几何复利增长率就必然低于算术平均收益率的差额（二阶泰勒展开近似为 <strong><code>g ≈ μ − 0.5 × σ²</code></strong>），在投资工程中称为 <strong>波动率损耗（Volatility Drag）</strong>：方差 <code>σ²</code> 不是心理上的颠簸感，而是真刀真枪从复利账户里扣走本金的『方差税』。      <button type="button" class="pin-q-btn inline-pin"         data-ch="ch01" data-sec="ch01_s1" data-block="ch01_s1_p4"         data-excerpt="就算你完美避开了滑点与复权穿越，拿到了干净真实的单期收益率序列，直觉还会给你挖下第三个大坑：用单期算术平均收益率去预测长期财富。假设有一只高弹性" title="在此段旁记下你的牛角尖追问">📌 追问</button>    </p>  </div>  <div class="margin-cell"><aside class="margin-note-card"><div class="mn-term">Volatility Drag（波动率损耗 / 复利方差税）</div><div class="mn-row"><span class="mn-k">词源</span>volatility（波动幅度 σ）+ 流体力学 drag（迎风阻力损耗）</div><div class="mn-row"><span class="mn-k">实体</span>多期乘法复利下，对数几何增长率相对于单期算术期望收益率的扣减项（近似等于方差的一半 0.5σ²）</div><div class="mn-anchor">亏 50% 需要涨 100% 才能回本；上涨和下跌的乘法基数不对称，导致只要净值上下震荡，哪怕算术平均原地踏步，真实本金也会像冰块一样越晃越小。</div></aside></div></div>  <figure class="chapter-svg-figure" id="fig_q01_s1">  <div class="fig-svg-wrap"><svg role="img" viewBox="0 0 840 310" xmlns="http://www.w3.org/2000/svg"><title>图 1.1 · 从交易所订单簿深度、前复权时间穿越到波动率复利税的三重微观失真</title>
+  <defs>
+    <marker id="arr-q01-f1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F766E"/>
+    </marker>
+  </defs>
+  <rect width="840" height="310" fill="#FAF8F3"/>
+  <!-- Panel 1: Limit Order Book -->
+  <rect x="16" y="16" width="250" height="278" rx="4" fill="#FFFFFF" stroke="#C8C1B4" stroke-width="1.5"/>
+  <text x="28" y="40" font-family="PingFang SC, sans-serif" font-size="13" font-weight="700" fill="#18181B">① 交易所限价订单簿 (真实流动性)</text>
+  <rect x="28" y="54" width="226" height="96" rx="3" fill="#FEF2F2" stroke="#991B1B"/>
+  <text x="38" y="73" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#991B1B">卖三 Ask3: 10.18 元 × 800 手</text>
+  <text x="38" y="93" font-family="JetBrains Mono, monospace" font-size="11" fill="#991B1B">卖二 Ask2: 10.08 元 × 300 手</text>
+  <text x="38" y="113" font-family="JetBrains Mono, monospace" font-size="11" fill="#991B1B">卖一 Ask1: 10.01 元 ×  20 手</text>
+  <text x="38" y="137" font-family="PingFang SC, sans-serif" font-size="10.5" fill="#3F3F46">回测误以为能按 10.00 无限买入！</text>
+
+  <rect x="28" y="162" width="226" height="118" rx="3" fill="#F0FDF4" stroke="#166534"/>
+  <text x="38" y="182" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#166534">买一 Bid1:  9.99 元 ×  30 手</text>
+  <text x="38" y="202" font-family="PingFang SC, sans-serif" font-size="11" fill="#18181B">屏幕“收盘价 10.00”仅是最后 1 手成交</text>
+  <text x="38" y="224" font-family="PingFang SC, sans-serif" font-size="11" font-weight="700" fill="#9A3412">实盘砸入 1000 手市价买单：</text>
+  <text x="38" y="244" font-family="PingFang SC, sans-serif" font-size="11" fill="#18181B">瞬间吃穿卖一卖二直抵 10.18 元</text>
+  <text x="38" y="264" font-family="PingFang SC, sans-serif" font-size="11" fill="#991B1B">未计冲击成本 → 高频回测全是纸面富贵</text>
+
+  <line x1="270" y1="155" x2="306" y2="155" stroke="#0F766E" stroke-width="2" marker-end="url(#arr-q01-f1)"/>
+
+  <!-- Panel 2: Split & Forward Adjustment Look-ahead -->
+  <rect x="312" y="16" width="236" height="278" rx="4" fill="#FFFFFF" stroke="#C8C1B4" stroke-width="1.5"/>
+  <text x="324" y="40" font-family="PingFang SC, sans-serif" font-size="13" font-weight="700" fill="#18181B">② 除权复权与隐蔽“未来函数”</text>
+  <rect x="324" y="56" width="212" height="104" rx="3" fill="#FFF7ED" stroke="#9A3412"/>
+  <text x="334" y="76" font-family="PingFang SC, sans-serif" font-size="11.5" font-weight="700" fill="#9A3412">✗ 前复权 (把未来送股除回过去)</text>
+  <text x="334" y="97" font-family="PingFang SC, sans-serif" font-size="11" fill="#18181B">2020 年真实成交价 = 12.00 元</text>
+  <text x="334" y="116" font-family="PingFang SC, sans-serif" font-size="11" fill="#18181B">后 5 年连做三次“10送10” (÷8)</text>
+  <text x="334" y="136" font-family="PingFang SC, sans-serif" font-size="11" font-weight="700" fill="#991B1B">2020 前复权价被篡改为 1.50 元！</text>
+  <text x="334" y="153" font-family="PingFang SC, sans-serif" font-size="10.5" fill="#9A3412">触发“剔除&lt;5元低价股”→ 偷看未来大牛股</text>
+
+  <rect x="324" y="172" width="212" height="108" rx="3" fill="#F0FDF4" stroke="#0F766E"/>
+  <text x="334" y="192" font-family="PingFang SC, sans-serif" font-size="11.5" font-weight="700" fill="#0F766E">✓ 后复权净值 + 当日真实未复权价</text>
+  <text x="334" y="214" font-family="PingFang SC, sans-serif" font-size="11" fill="#18181B">• 算收益率：一律用后复权累计净值</text>
+  <text x="334" y="234" font-family="PingFang SC, sans-serif" font-size="11" fill="#18181B">• 算价格门槛/最小变动价位：用当日</text>
+  <text x="334" y="254" font-family="PingFang SC, sans-serif" font-size="11" fill="#18181B">  历史真实成交价，严守时间因果律！</text>
+
+  <line x1="552" y1="155" x2="586" y2="155" stroke="#0F766E" stroke-width="2" marker-end="url(#arr-q01-f1)"/>
+
+  <!-- Panel 3: Arithmetic vs Geometric Volatility Tax -->
+  <rect x="592" y="16" width="232" height="278" rx="4" fill="#FFFFFF" stroke="#C8C1B4" stroke-width="1.5"/>
+  <text x="604" y="40" font-family="PingFang SC, sans-serif" font-size="13" font-weight="700" fill="#18181B">③ 波动率复利税 (方差吃掉本金)</text>
+  <rect x="604" y="56" width="208" height="104" rx="3" fill="#FEF2F2" stroke="#991B1B"/>
+  <text x="614" y="76" font-family="PingFang SC, sans-serif" font-size="11.5" font-weight="700" fill="#991B1B">算术平均幻觉：(+50% − 40%)÷2</text>
+  <text x="614" y="98" font-family="JetBrains Mono, monospace" font-size="11.5" fill="#18181B">单期算术均值 μ = +5.0% (看似赚钱)</text>
+  <text x="614" y="120" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" fill="#991B1B">真实净值: 100×1.5×0.6 = 90 万</text>
+  <text x="614" y="142" font-family="PingFang SC, sans-serif" font-size="11" fill="#991B1B">若加 2 倍杠杆 → 100×2.0×0.2 = 40 万！</text>
+
+  <rect x="604" y="174" width="208" height="106" rx="3" fill="#EFF6FF" stroke="#1D4ED8"/>
+  <text x="614" y="194" font-family="PingFang SC, sans-serif" font-size="11.5" font-weight="700" fill="#1D4ED8">几何复利增长率铁律</text>
+  <text x="614" y="218" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#18181B">g ≈ μ − 0.5 × σ²</text>
+  <text x="614" y="242" font-family="PingFang SC, sans-serif" font-size="11" fill="#3F3F46">波动率 σ 每放大 2 倍，方差损耗</text>
+  <text x="614" y="260" font-family="PingFang SC, sans-serif" font-size="11" fill="#3F3F46">按平方放大 4 倍直接侵蚀长期净值</text>
+</svg></div>  <figcaption class="fig-caption"><strong>图 1.1 · 从交易所订单簿深度、前复权时间穿越到波动率复利税的三重微观失真</strong> — 左面板（①）揭示屏幕收盘价 10.00 元只是 1 手边际成交，大资金市价买入会向上扫穿多档卖盘产生非线性滑点；中面板（②）展示三次『10 送 10』后前复权把历史 12.00 元篡改为 1.50 元，一旦叠加名义价格过滤即构成严重未来函数；右面板（③）用 +50% 与 −40% 的两期算术证明：方差按平方律（0.5σ²）直接吞噬多期复利本金。</figcaption></figure>  
+    <details class="fp-box box-prereq" id="box_q01_prereq_kelly" data-box-tier="prereq" open>
+      <summary class="fp-box-summary">
+        <div class="fp-box-head-left">
+          <span class="fp-box-kicker">Box 1.1 · 基石补丁（零基础微积分与凯利公式直觉）</span>
+          <span class="fp-box-title">为什么复利公式 g ≈ μ − 0.5σ² 里会冒出一个『减去一半方差』？——三行初中乘法彻底看懂凯利杠杆红线</span>
+        </div>
+        <span class="fp-box-toggle-hint">展开 / 收起</span>
+      </summary>
+      <div class="fp-box-body">
+        <div class="fp-box-toolbar"><button type="button" class="pin-q-btn" data-ch="ch01" data-sec="ch01_s1" data-block="box_q01_prereq_kelly" data-excerpt="Box 1.1 · 基石补丁（零基础微积分与凯利公式直觉） 为什么复利公式 g ≈ μ − 0.5σ² 里会冒出一个『减去一半方差』？——三行初中乘法彻底看懂凯利杠杆红线" title="针对此专栏记录牛角尖追问">📌 追问</button></div>
+        <p class="box-para">完全不需要微积分也能看懂『减去一半方差』是怎么来的。先看零期望纯波动：假设本金为 1，第一天涨 x（变成 1 + x），第二天跌同样幅度 x（乘以 1 − x）。算术平均涨跌幅是 (+x − x) ÷ 2 = 0；但两天连乘后的真实本金根据初中平方差公式等于 (1 + x)(1 − x) = 1 − x²！你看，本金凭空少掉了 x²，平均分摊到每一天，每天净亏损恰好就是 0.5 × x²（即一半方差 0.5σ²）。</p>
+<p class="box-para">现在把期望收益 μ 和杠杆倍数 f 一起放进来：当你动用 f 倍杠杆（f = 1 代表满仓不借钱，f = 2 代表借一倍钱做两倍仓位）时，你的单期平均收益放大成 f·μ，而波动率变成了 f·σ，方差（波动率的平方）则按平方暴涨成了 f²·σ²！于是你的长期几何复利增长率就变成了开口朝下的抛物线：g(f) ≈ f·μ − 0.5 · f² · σ²。</p>
+<p class="box-para">1956 年贝尔实验室物理学家 John Kelly 发现的『凯利准则（Kelly Criterion）』，其实就是找这条抛物线的最高点（对 f 求导令其为 0，或配方法求顶点）：最高点出现在最优杠杆 f* = μ ÷ σ² 处；而一旦你的贪婪杠杆超过两倍凯利值（f &gt; 2μ ÷ σ²），抛物线后半截就会跌穿 0 轴变成负数——这意味着即便你手里握着一个期望收益为正的赚钱策略，只要仓位杠杆越过 2μ ÷ σ² 这条死亡红线，长期复利下来你的账户净值以 100% 的数学概率趋向于归零破产！因为实盘里我们对期望收益 μ 的估计往往偏乐观，职业量化基金通常只敢动用『半凯利（0.5 × f*）』甚至四分之一凯利仓位。</p>
+        
+        
+      </div>
+    </details>
+    
+
+    <details class="fp-box box-history" id="box_q01_hist_var_frtb" data-box-tier="deep">
+      <summary class="fp-box-summary">
+        <div class="fp-box-head-left">
+          <span class="fp-box-kicker">Box 1.2 · 历史现场（华尔街风控演化史）</span>
+          <span class="fp-box-title">从摩根大通『下午四点十五分报告』到巴塞尔废黜令：VaR 的二十年兴亡录</span>
+        </div>
+        <span class="fp-box-toggle-hint">展开 / 收起</span>
+      </summary>
+      <div class="fp-box-body">
+        <div class="fp-box-toolbar"><button type="button" class="pin-q-btn" data-ch="ch01" data-sec="ch01_s1" data-block="box_q01_hist_var_frtb" data-excerpt="Box 1.2 · 历史现场（华尔街风控演化史） 从摩根大通『下午四点十五分报告』到巴塞尔废黜令：VaR 的二十年兴亡录" title="针对此专栏记录牛角尖追问">📌 追问</button></div>
+        <p class="box-para">1990 年前后，摩根大通（J.P. Morgan）董事长 Dennis Weatherstone 厌倦了每天收盘后各交易台交上来的几十页希腊字母与债券久期天书，下令风控团队：『每天下午 4:15 收盘后，我办公桌上只要一页纸、一个数字，告诉我明天全行有 95% 的把握最多亏多少钱。』由 Till Guldimann 领衔的团队由此将全行风险浓缩为一个分位数指标——在险价值（Value-at-Risk, VaR），并于 1994 年向全市场免费公开了 RiskMetrics 技术手册，迅速被 1996 年巴塞尔市场风险修正案采纳为全球银行计提风险资本的法定标尺。</p>
+<p class="box-para">然而学术界很快嗅到了致命隐患。1997–1999 年，苏黎世联邦理工与斯特拉斯堡大学的四位数学家 Philippe Artzner、Freddy Delbaen、Jean-Marc Eber 与 David Heath 发表了《一致性风险度量》，从公理化角度证明：一个逻辑自洽的风险尺子至少必须满足『分散投资不会让总风险比各部分单算之和还大（次可加性）』；而 VaR 恰恰违背了这条底线！几乎与论文发表同步，1998 年秋天由两位诺贝尔奖得主坐镇的长期资本管理公司（LTCM）在俄罗斯国债违约冲击下轰然倒塌——他们事前用正态 VaR 算出的『宇宙寿命期内都不会发生一次』的单日亏损，在现实流动性枯竭中连续多日上演。</p>
+<p class="box-para">更大的灾难在 2007–2008 年次贷危机中全面爆发：各大投行交易员为了在固定 VaR 限额下博取最高奖金，不约而同地买入或构造『99% 正常日子低波动稳赚息差、最极端 1% 尾部瞬间赔穿』的次级债高级层（Super-Senior CDO）与信用违约互换。在 99% VaR 仪表盘上全行风平浪静，直到越过 1% 分位线后没有任何资本缓冲可言。痛定思痛之下，巴塞尔银行监管委员会启动了历时数年的《交易账簿根本性审查（FRTB）》，最终在标准文本 BCBS d457 中正式给内部模型法的 99% VaR 判了死刑，全面改由对尾部每一分巨亏都追责到底的 97.5% Expected Shortfall（期望亏空）接管。</p>
+        
+        <div class="box-citations"><strong>一手文献溯源：</strong><ul><li>J.P. Morgan / Reuters (1996). RiskMetrics Technical Document (4th ed.). New York.</li><li>Artzner P, Delbaen F, Eber JM, Heath D (1999). Coherent Measures of Risk. Mathematical Finance, 9(3):203-228.</li><li>Basel Committee on Banking Supervision (2019). Minimum capital requirements for market risk (BCBS d457).</li></ul></div>
+      </div>
+    </details>
+    </section><section class="fp-section" id="ch01_s2">  <div class="sec-header">    <span class="sec-num">SECTION 1.2</span>    <h2 class="sec-title">撕下尾部炸弹伪装：为什么 VaR 对黑天鹅失明且惩罚分散化，而 CVaR 能守住风控底线？</h2>    <p class="sec-epigraph">🎯 本节攻坚问题：同样平均每天赚 1 万的两个策略，为什么 VaR 会把随时可能爆仓的那个评为『更安全』？</p>  </div>  <div class="three-rail-row" id="ch01_s2_p1">  <div class="prose-cell">    <p class="fp-para">先把风控行话彻底翻译成大白话。在风险管理中，为了不让正负号绕晕脑袋，我们习惯把<strong>『亏损额（Loss）』记为正数 <code>L = −PnL</code></strong>（比如今天亏了 6 万，记损失 <code>L = +6 万</code>；今天赚了 5 万，记损失 <code>L = −5 万</code>）。什么叫置信水平为 <code>α</code>（比如 <code>80%</code> 或 <code>95%</code>）的 <strong>在险价值（Value-at-Risk, VaR）</strong>？假设你把过去 10 个交易日的单日损失从最惨（亏最多）到最好（赚最多）排成一排；<code>80% VaR</code> 就是把最惨的前 <code>20%</code>（<code>10 × 20% = 2 天</code>）划为极端尾部灾区，然后直接读取<strong>恰好站在灾区门槛边界上那一天（即第 2 惨那天）的亏损数字</strong>。听起来很直观：『我有 80% 的交易日亏损不会超过这个门槛数』。可魔鬼恰恰藏在它没说的后半句话里——<strong>那跨过门槛的 20% 最惨日子里，你到底亏了多少？VaR 压根儿不看一眼！</strong>      <button type="button" class="pin-q-btn inline-pin"         data-ch="ch01" data-sec="ch01_s2" data-block="ch01_s2_p1"         data-excerpt="先把风控行话彻底翻译成大白话。在风险管理中，为了不让正负号绕晕脑袋，我们习惯把『亏损额（Loss）』记为正数 L = −PnL（比如今天亏了 6" title="在此段旁记下你的牛角尖追问">📌 追问</button>    </p>  </div>  <div class="margin-cell"><aside class="margin-note-card"><div class="mn-term">Value-at-Risk, VaR（在险价值）</div><div class="mn-row"><span class="mn-k">词源</span>value（资金价值）+ at risk（处于特定概率暴露下的门槛额）</div><div class="mn-row"><span class="mn-k">实体</span>损失随机变量 L 在给定置信水平 α ∈ (0,1) 下的下 α-分位数：使得 P(L ≤ VaR_α) ≥ α 成立的最小门槛值</div><div class="mn-anchor">把 100 天的亏损从惨到好排成队，95% VaR 就是站在第 5 名那个人脑门上的亏损数字——至于排第 1 名那个人是不是已经亏得倾家荡产了，VaR 完全装作没看见。</div></aside></div></div><div class="three-rail-row" id="ch01_s2_p2">  <div class="prose-cell">    <p class="fp-para">在金融市场上，利用这个盲区刷出虚假神级回测简直易如反掌。最典型的就是被称为『在压路机前捡硬币』的 <strong>负偏度肥尾策略（Negative-Skewness Fat-Tail Strategy）</strong>，例如持续裸卖深度虚值看跌期权、无止损网格马丁格尔加仓、或高杠杆套息交易。这类策略在 90% 以上的平静日子里每天稳稳收权利金赚小钱，胜率高得惊人，标准差看着也很小，甚至连 95% 分位门槛上的损失都微乎其微；唯独在极端黑天鹅降临的那 1%–2% 交易日里，期权非线性赔付瞬间引爆几十倍的毁灭性亏损。只要爆仓发生的天数占比小于 <code>1 − α</code>（比如在 10 天样本里只爆仓 1 天，而你测的是看第 2 惨门槛的 <code>80% VaR</code>），那颗足以炸穿账户的核弹就会完美躲在 VaR 的视线死角里，让风控系统误以为这是一个『高夏普、极低风险』的印钞机！      <button type="button" class="pin-q-btn inline-pin"         data-ch="ch01" data-sec="ch01_s2" data-block="ch01_s2_p2"         data-excerpt="在金融市场上，利用这个盲区刷出虚假神级回测简直易如反掌。最典型的就是被称为『在压路机前捡硬币』的 负偏度肥尾策略（Negative-Skewne" title="在此段旁记下你的牛角尖追问">📌 追问</button>    </p>  </div>  <div class="margin-cell"><aside class="margin-note-card"><div class="mn-term">Negative Skewness &amp; Fat Tail（负偏度与肥尾效应）</div><div class="mn-row"><span class="mn-k">词源</span>skew（偏斜不对称，三阶中心矩）+ fat tail（极端事件概率远高于正态钟形曲线指数衰减的四阶峰度特征）</div><div class="mn-row"><span class="mn-k">实体</span>收益分布右侧频繁出现小幅正收益、左侧偶发极端巨额负收益的非对称长尾分布形态</div><div class="mn-anchor">就像不买保险开黑车：一年 364 天每天省下 50 块保费（胜率 99.7%），第 365 天撞上豪车一次赔掉十年积蓄。</div></aside></div></div><div class="three-rail-row" id="ch01_s2_p3">  <div class="prose-cell">    <p class="fp-para">如果说『对尾部失明』还只是让人低估了单一坏策略，那么 VaR 的第二条罪状则直接动摇了现代投资学的根基——<strong>它违背了次可加性公理（Subadditivity），在数学上惩罚分散投资</strong>。常识告诉我们：不把鸡蛋放在同一个篮子里（把 100 万拆成两半，分别买两只互不相干的债券 U 和 V），总风险顶多等于两只债券各自风险之和，绝不该因为分散投资反而让风险变大，即必须满足 <strong><code>Risk(U + V) ≤ Risk(U) + Risk(V)</code></strong>。但在分位数 VaR 下，这条常识彻底失灵了！设债券 U 有 10% 概率违约亏钱，债券 V 也有 10% 概率在不同日子违约亏钱：当你只重仓单押 U 一只债券时，亏损概率只有 10%，站在 20% 门槛上的 <code>80% VaR</code> 看到的依然是赚钱的好日子，判定风险为负（零风险）；单押 V 时同样判定为零风险。可一旦你做正确的风险分散——把资金对半买成 <code>0.5U + 0.5V</code>，虽然单次违约的毁灭性亏损砍掉了一半，但『组合发生任一违约亏钱的总天数占比』从 10% 扩大到了 20%，恰好撞上了 <code>80% VaR</code> 的门槛线，导致组合 VaR 从零瞬间跳涨为巨额正值！在以 VaR 考核保证金的机构里，这套畸形的数学激励竟然逼着交易员把仓位集中单押以掩盖风险。      <button type="button" class="pin-q-btn inline-pin"         data-ch="ch01" data-sec="ch01_s2" data-block="ch01_s2_p3"         data-excerpt="如果说『对尾部失明』还只是让人低估了单一坏策略，那么 VaR 的第二条罪状则直接动摇了现代投资学的根基——它违背了次可加性公理（Subaddit" title="在此段旁记下你的牛角尖追问">📌 追问</button>    </p>  </div>  <div class="margin-cell"><aside class="margin-note-card"><div class="mn-term">Subadditivity（次可加性公理）</div><div class="mn-row"><span class="mn-k">词源</span>拉丁前缀 sub-（小于或等于、在……之下）+ additivity（可加和性）</div><div class="mn-row"><span class="mn-k">实体</span>Artzner 一致性风险度量核心公理：任意两个头寸合并后的总风险 ρ(X + Y) ≤ ρ(X) + ρ(Y)</div><div class="mn-anchor">两笔业务合在一个账户里会互相抵消一部分波动，至少绝不可能比拆成两个独立账户算出来的风险总和还要高——否则银行只要注册一千家空壳子公司拆账就能让监管风险归零。</div></aside></div></div><div class="three-rail-row" id="ch01_s2_p4">  <div class="prose-cell">    <p class="fp-para">怎么用最干净的算术一次性治好『尾部失明』和『惩罚分散化』这两大绝症？答案就是 <strong>期望亏空（Expected Shortfall, ES）</strong>，在量化优化文献中也常被称为 <strong>条件在险价值（Conditional Value-at-Risk, CVaR）</strong>。它的计算逻辑比 VaR 只多走了半步，却完成了质的飞跃：同样先把 10 个交易日的损失从最惨到最好排好队，划出最惨的前 <code>20%</code>（最惨的 2 天）尾部灾区；<strong>我们不再只看站在灾区门口第 2 名那一个人的数字，而是把灾区里面所有人（第 1 惨和第 2 惨）的亏损全部加起来求算术平均！</strong>只要灾区深处藏着一颗 <code>−30 万</code> 的核弹，求平均时它就会结结实实地把 ES 拉高；更美妙的是，Artzner 等人 (1999) 与 Rockafellar &amp;amp; Uryasev (2000) 严格证明了：对尾部最惨分位区间求积分平均不仅 100% 满足包括次可加性在内的全部四条一致性风险公理，而且还是投资组合权重的<strong>凸函数（Convex Function）</strong>——可以通过简单的线性规划在几毫秒内求出全局唯一的最优抗尾部爆仓组合权重。      <button type="button" class="pin-q-btn inline-pin"         data-ch="ch01" data-sec="ch01_s2" data-block="ch01_s2_p4"         data-excerpt="怎么用最干净的算术一次性治好『尾部失明』和『惩罚分散化』这两大绝症？答案就是 期望亏空（Expected Shortfall, ES），在量化优" title="在此段旁记下你的牛角尖追问">📌 追问</button>    </p>  </div>  <div class="margin-cell"><aside class="margin-note-card"><div class="mn-term">Expected Shortfall / CVaR（期望亏空 / 条件在险价值）</div><div class="mn-row"><span class="mn-k">词源</span>expected（条件数学期望平均值）+ shortfall（跌穿安全门槛后的资金缺口深度）</div><div class="mn-row"><span class="mn-k">实体</span>当损失超越 α-分位门槛的极端尾部事件发生时，该尾部区间内所有损失的条件期望均值</div><div class="mn-anchor">VaR 问的是『如果倒霉进医院，挂号门槛费最低是多少』；ES / CVaR 问的是『一旦真的倒霉住进了最惨的 5% 重症监护室，平均总共要掏多少医药费』。</div></aside></div></div>  <figure class="chapter-svg-figure" id="fig_q01_s2">  <div class="fig-svg-wrap"><svg role="img" viewBox="0 0 840 275" xmlns="http://www.w3.org/2000/svg"><title>图 1.2 · 对称分布与负偏肥尾分布下的 VaR 门槛盲区 vs Expected Shortfall（CVaR）尾部均值</title>
+  <defs>
+    <marker id="arr-q01-f2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#991B1B"/>
+    </marker>
+  </defs>
+  <rect width="840" height="275" fill="#FAF8F3"/>
+  <!-- Left: Strategy A Symmetric Distribution -->
+  <rect x="18" y="16" width="390" height="244" rx="4" fill="#FFFFFF" stroke="#C8C1B4" stroke-width="1.5"/>
+  <text x="32" y="40" font-family="PingFang SC, sans-serif" font-size="13" font-weight="700" fill="#18181B">A. 稳健对称策略甲：VaR 与 ES 差距温和</text>
+  <line x1="42" y1="214" x2="386" y2="214" stroke="#18181B" stroke-width="1.4"/>
+  <!-- Tail shaded region -->
+  <path d="M 62 214 Q 95 208 134 176 L 134 214 Z" fill="#FDE68A" opacity="0.85"/>
+  <!-- Bell curve -->
+  <path d="M 62 214 Q 115 205 155 142 Q 214 48 273 142 Q 313 205 366 214" fill="none" stroke="#0F766E" stroke-width="2.5"/>
+  <line x1="134" y1="84" x2="134" y2="214" stroke="#B45309" stroke-width="2" stroke-dasharray="5,3"/>
+  <line x1="112" y1="108" x2="112" y2="214" stroke="#991B1B" stroke-width="2"/>
+  <text x="139" y="98" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#B45309">80% VaR = 亏 4 万 (门槛线)</text>
+  <text x="44" y="125" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#991B1B">ES = 亏 5 万</text>
+  <text x="158" y="238" font-family="PingFang SC, sans-serif" font-size="11" fill="#3F3F46">左尾快速衰减，门槛外无巨型黑天鹅</text>
+
+  <!-- Right: Strategy B Negative Skew Tail Bomb -->
+  <rect x="432" y="16" width="390" height="244" rx="4" fill="#FFFFFF" stroke="#C8C1B4" stroke-width="1.5"/>
+  <text x="446" y="40" font-family="PingFang SC, sans-serif" font-size="13" font-weight="700" fill="#991B1B">B. 裸卖期权“捡硬币”策略乙：VaR 彻底失明！</text>
+  <line x1="456" y1="214" x2="802" y2="214" stroke="#18181B" stroke-width="1.4"/>
+  <!-- Extreme left fat tail spike + high right narrow peak -->
+  <path d="M 472 182 L 492 182 L 492 214 L 472 214 Z" fill="#FECACA" stroke="#991B1B"/>
+  <path d="M 575 214 Q 635 212 668 150 Q 705 52 736 150 Q 758 206 785 214" fill="none" stroke="#1D4ED8" stroke-width="2.5"/>
+  <!-- VaR line sits comfortably near 0! -->
+  <line x1="638" y1="84" x2="638" y2="214" stroke="#166534" stroke-width="2" stroke-dasharray="5,3"/>
+  <line x1="538" y1="112" x2="538" y2="214" stroke="#991B1B" stroke-width="2.4"/>
+  <text x="644" y="96" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#166534">80% VaR = 仅亏 2 万!</text>
+  <text x="644" y="114" font-family="PingFang SC, sans-serif" font-size="10.5" fill="#166534">(误判比策略甲安全一倍!)</text>
+  <text x="464" y="170" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700" fill="#991B1B">单日爆仓 −30 万</text>
+  <line x1="632" y1="142" x2="500" y2="174" stroke="#991B1B" stroke-width="1.8" marker-end="url(#arr-q01-f2)"/>
+  <text x="506" y="106" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#991B1B">80% ES = 亏 16 万 (揪出真凶)</text>
+  <text x="472" y="238" font-family="PingFang SC, sans-serif" font-size="11" fill="#991B1B">VaR 只看第 2 惨门槛，对门槛左侧 −30 万完全瞎眼</text>
+</svg></div>  <figcaption class="fig-caption"><strong>图 1.2 · 对称分布与负偏肥尾分布下的 VaR 门槛盲区 vs Expected Shortfall（CVaR）尾部均值</strong> — 左图（A）中稳健策略甲的亏损分布对称衰减，80% VaR（4 万）与 80% ES（5 万）差距很小；右图（B）中裸卖期权策略乙平时集中赚小钱，80% VaR 仅看到门槛处的 2 万亏损，误判其比策略甲安全一倍，而 80% ES 将门槛左侧 −30 万极端崩盘纳入尾部平均（算出 16 万高危风险），当场揭穿尾部炸弹。</figcaption></figure>  
+    <details class="fp-box box-deep" id="box_q01_deep_975_calibration" data-box-tier="deep">
+      <summary class="fp-box-summary">
+        <div class="fp-box-head-left">
+          <span class="fp-box-kicker">Box 1.3 · 牛角尖深潜（监管常数溯源）</span>
+          <span class="fp-box-title">为什么巴塞尔协议 III 废掉『99% VaR』时，偏偏选了『97.5% ES』这个带半个百分点的怪数字来接班？</span>
+        </div>
+        <span class="fp-box-toggle-hint">展开 / 收起</span>
+      </summary>
+      <div class="fp-box-body">
+        <div class="fp-box-toolbar"><button type="button" class="pin-q-btn" data-ch="ch01" data-sec="ch01_s2" data-block="box_q01_deep_975_calibration" data-excerpt="Box 1.3 · 牛角尖深潜（监管常数溯源） 为什么巴塞尔协议 III 废掉『99% VaR』时，偏偏选了『97.5% ES』这个带半个百分点的怪数字来接班？" title="针对此专栏记录牛角尖追问">📌 追问</button></div>
+        <p class="box-para">很多读过巴塞尔协议 FRTB（BCBS d457）的金融从业者都纳闷：以前用 99% VaR，换用 Expected Shortfall 时为什么不直接用『99% ES』或者整数『95% ES』，非要定一个精确到小数点后一位的 97.5% ES？难道是监管官员拍脑袋折中的吗？恰恰相反，这是严格按标准正态分布积分算出来的『无缝资本金锚定点』！</p>
+<p class="box-para">我们来验算标准正态分布 N(0, 1) 下的精确倍数（由 math_scripts/verify_ch01.py 核验）：在标准正态分布下，单侧最差 1% 分位点对应的门槛值是 z_0.99 = 2.326σ（也就是说，旧规 99% VaR 要求银行准备相当于 2.326 倍日标准差的缓冲资本）。如果直接换成同为 99% 置信度的 ES，那就要对 2.326σ 以外更极端的 1% 尖端求平均，算出来高达 2.665σ——这意味着即便没有任何肥尾风险的正常温和资产，全球银行一夜间也要平白无故多掏 15% 的资本金。</p>
+<p class="box-para">于是巴塞尔委员会反解了一道积分方程：『在标准正态分布这个基准晴天假设下，置信度 α 取多少时，ES_α 算出来的倍数恰好等于旧版 99% VaR 的 2.326σ？』代入正态 ES 闭合公式 ES_α = φ(z_α) ÷ (1 − α)，当取 α = 97.5%（即最惨 2.5% 尾部，对应正态双侧 95% 临界值 z_0.975 = 1.960）时，标准正态密度高度 φ(1.960) ≈ 0.05844，除以尾部概率 0.025，算出来恰好等于 0.05844 ÷ 0.025 = 2.338σ！</p>
+<p class="box-para">看明白这个设计的精妙之处了吗？2.338σ 与旧版 2.326σ 相差不到千分之五！这保证了：如果你的投资组合真的像汇报的那样服从温和正态分布，新规 97.5% ES 不会多收你一分钱冤枉资本；可一旦你在组合里暗藏了像策略乙那样的次贷或期权肥尾炸弹，旧版 99% VaR 无动于衷，新版 97.5% ES 则会把整个 2.5% 尾部里的极端巨亏全部卷进平均值，瞬间迫使你补缴巨额风险准备金。</p>
+        
+        <div class="box-citations"><strong>一手文献溯源：</strong><ul><li>Basel Committee on Banking Supervision (2019). Minimum capital requirements for market risk, BCBS d457, MAR33.</li></ul></div>
+      </div>
+    </details>
+    
+
+    <details class="fp-box box-project" id="box_q01_proj_python_code" data-box-tier="deep">
+      <summary class="fp-box-summary">
+        <div class="fp-box-head-left">
+          <span class="fp-box-kicker">Box 1.4 · 实战与代码解剖（Python 量化风控与回测核心代码）</span>
+          <span class="fp-box-title">逐行拆解无未来函数后复权收益、冲击成本扣减与 Rockafellar-Uryasev CVaR 计算代码</span>
+        </div>
+        <span class="fp-box-toggle-hint">展开 / 收起</span>
+      </summary>
+      <div class="fp-box-body">
+        <div class="fp-box-toolbar"><button type="button" class="pin-q-btn" data-ch="ch01" data-sec="ch01_s2" data-block="box_q01_proj_python_code" data-excerpt="Box 1.4 · 实战与代码解剖（Python 量化风控与回测核心代码） 逐行拆解无未来函数后复权收益、冲击成本扣减与 Rockafellar-Uryasev CVaR 计算代码" title="针对此专栏记录牛角尖追问">📌 追问</button></div>
+        <p class="box-para">在审查任何 AI 生成的 Python 回测与风控脚本时，请直接用下面这段零穿越标准实现去对照检查它的价格输入、调仓时滞与尾部风险函数：</p>
+        <pre class="fp-code"><code>import numpy as np
+
+# 1. 用【后复权净值价 adj_nav】算真实含息总回报；用【未复权实盘价 raw_close】做价格门槛过滤
+asset_ret = adj_nav[1:] / adj_nav[:-1] - 1.0
+tradable_mask = (raw_close[:-1] &gt;= 5.0) &amp; (~is_halted[:-1])
+
+# 2. 严守 T 日收盘出信号 -&gt; T+1 日成交（shift 1 期防未来函数），并扣除双边佣金与平方根冲击滑点
+turnover = np.abs(np.diff(target_weights, axis=0, prepend=0.0))
+impact_cost = 0.1 * daily_vol * np.sqrt(order_value / adv_value)
+net_port_ret = np.sum(target_weights[:-1] * asset_ret, axis=1) - np.sum(turnover[1:] * (fee_rate + impact_cost), axis=1)
+
+# 3. 计算经验历史 VaR 与一致性风险度量 CVaR (Expected Shortfall, 损失记正数 L = -ret)
+losses = -net_port_ret
+alpha = 0.975
+tail_k = max(1, int(np.floor(len(losses) * (1.0 - alpha))))
+sorted_losses = np.sort(losses)[::-1]
+var_975 = sorted_losses[tail_k - 1]
+cvar_975 = np.mean(sorted_losses[:tail_k])</code></pre><div class="table-scroll"><table class="fp-table code-ann-table"><thead><tr><th>代码符号 / 参数</th><th>精确机制与物理/统计含义</th><th>对应手算台账步骤</th></tr></thead><tbody><tr><td><code>adj_nav vs raw_close</code></td><td>彻底物理隔离『后复权收益轴』与『历史当日未复权名义价格轴』，根除高送转低价过滤引发的前视穿越。</td><td>对应 1.1 节图 1.1 中面板（②）12 元除以 8 变 1.50 元的反例。</td></tr><tr><td><code>target_weights[:-1] * asset_ret</code></td><td>信号滞后对齐契约：第 t 天收盘算出的目标权重只能吃到第 t 到 t+1 天的收益；若写成同一行下标相乘，回测夏普立刻虚高 3 倍以上。</td><td>审计协议 III 静默翻车区第 1 号杀手（同周期收盘价成交未来函数）。</td></tr><tr><td><code>np.sqrt(order_value / adv_value)</code></td><td>平方根市场冲击模型：单笔委托额占日均成交额（ADV）比例越大，吃穿订单簿档位引起的滑点按根号比例递增。</td><td>对应 1.1 节限价订单簿深度消耗机制。</td></tr><tr><td><code>sorted_losses[:tail_k]</code></td><td>将亏损额从大到小降序排列，截取最惨 (1 − α) 尾部全部样本求算术均值得到 CVaR，而非只取单个门槛点 sorted_losses[tail_k - 1]。</td><td>100% 对应下方五步纸笔手算沙盘的 Step 1 至 Step 6 全过程！</td></tr></tbody></table></div>
+        
+      </div>
+    </details>
+    </section>
+      
+    <section class="hand-calc-workbench" id="ledger_q01_var_cvar_subadd">
+      <div class="hc-masthead">
+        <div>
+          <span class="hc-eyebrow">FIVE-STAGE PAPER-AND-PENCIL SANDBOX · 五步玩具数据手算沙盘</span>
+          <h3 class="hc-title">五步纸笔手算沙盘：10 交易日全整数账本算穿 VaR 尾部失明、次可加性崩塌与 CVaR 救场</h3>
+        </div>
+        <div class="hc-verified-pill" title="算术结果已由独立 Python 脚本 math_scripts/verify_ch01.py 验算并签名">
+          ✓ Python 算术验算签名 <code>7e74a23509c36ee7</code>
+        </div>
+      </div>
+
+      <div class="hc-stage hc-stage-naive">
+        <div class="hc-stage-tag">STAGE 1 · 天真直觉方案翻车现场</div>
+        <h4>先看天真风控怎么翻车：只看『平均日赚 1 万 + 高胜率 + 80% VaR 门槛』会选出什么定时炸弹？</h4>
+        <p>假设初始本金均为 100 万元，我们在完全相同的 10 个历史交易日（D1 至 D10）上对比两个策略：『策略甲』是带严格止损的趋势策略，10 天里亏 3 天赚 7 天，累计净赚 +10 万元；『策略乙』是裸卖深度虚值期权策略，平时 8 天每天稳赚 3 到 7 万元，累计同样净赚 +10 万元，但在 D1 闪崩日单天巨亏 −30 万元！如果我们采用置信度 α = 80%（即划出最惨 20% = 最惨 2 天为尾部，取第 2 惨那天的亏损作为 80% VaR 门槛），看看传统 VaR 风控仪会给出怎样颠倒黑白的判决：</p>
+        <div class="naive-calc-box">把盈亏转成亏损额 L = −PnL（正数代表亏钱），从最惨排到最好：
+  策略甲 10 日亏损排序：[+6,  +4, +1, −1, −2, −2, −3, −4, −4, −5] 万元 → 第 2 惨门槛 80% VaR(甲) = 4.0 万元
+  策略乙 10 日亏损排序：[+30, +2, −3, −4, −5, −5, −6, −6, −6, −7] 万元 → 第 2 惨门槛 80% VaR(乙) = 2.0 万元！
+天真 VaR 判决：策略乙风险（2 万）只有策略甲（4 万）的一半！批准给策略乙加 2.5 倍杠杆 → 遇到 D1 当天直接亏 30 × 2.5 = 75 万穿仓爆毙！</div>
+        <p class="naive-verdict"><strong>翻车病根诊断：</strong>80% VaR 站在第 2 惨的位置向右看，对排在第 1 惨的 +30 万灭顶之灾彻底失明！更荒谬的是，在同一张表里我们还将亲手算穿：把两笔独立的债券 U 和 V 对半分散投资后，80% VaR 居然从 −2 万（赚钱零风险）暴涨到了 +7 万！</p>
+      </div>
+
+      <div class="hc-stage">
+        <div class="hc-stage-tag">STAGE 2 · 极小干净玩具数据集（内埋真实世界陷阱）</div>
+        <div class="table-caption">表 1.1 · 10 交易日双策略与分散化组合每日盈亏总账本（本金 100 万，单位：万元；正为盈利，负为亏损）</div>
+        <div class="table-scroll">
+          <table class="fp-table toy-source-table" data-toy-table="ledger_q01_var_cvar_subadd">
+            <thead><tr><th>交易日</th><th>市场状态情景</th><th>策略甲 (稳健多空)</th><th>策略乙 (裸卖期权)</th><th>单一仓位 U</th><th>单一仓位 V</th><th>分散组合 P (0.5U+0.5V)</th></tr></thead>
+            <tbody><tr data-toy-row="0"><td>D1</td><td>行业 A 闪崩 / 黑天鹅日</td><td>-6</td><td>-30</td><td>-16</td><td>+2</td><td>-7</td></tr><tr data-toy-row="1"><td>D2</td><td>行业 B 违约震荡日</td><td>-4</td><td>-2</td><td>+2</td><td>-16</td><td>-7</td></tr><tr data-toy-row="2"><td>D3</td><td>小幅盘整日</td><td>-1</td><td>+3</td><td>+2</td><td>+2</td><td>+2</td></tr><tr data-toy-row="3"><td>D4</td><td>温和反弹日</td><td>+1</td><td>+4</td><td>+2</td><td>+2</td><td>+2</td></tr><tr data-toy-row="4"><td>D5</td><td>平稳收息日</td><td>+2</td><td>+5</td><td>+2</td><td>+2</td><td>+2</td></tr><tr data-toy-row="5"><td>D6</td><td>平稳收息日</td><td>+2</td><td>+5</td><td>+2</td><td>+2</td><td>+2</td></tr><tr data-toy-row="6"><td>D7</td><td>顺风趋势日</td><td>+3</td><td>+6</td><td>+2</td><td>+2</td><td>+2</td></tr><tr data-toy-row="7"><td>D8</td><td>顺风趋势日</td><td>+4</td><td>+6</td><td>+2</td><td>+2</td><td>+2</td></tr><tr data-toy-row="8"><td>D9</td><td>顺风趋势日</td><td>+4</td><td>+6</td><td>+2</td><td>+2</td><td>+2</td></tr><tr data-toy-row="9"><td>D10</td><td>多头爆发日</td><td>+5</td><td>+7</td><td>+2</td><td>+2</td><td>+2</td></tr></tbody>
+          </table>
+        </div>
+        <ul class="trap-list"><li>为什么选 10 天配 α = 80%？因为 10 × (1 − 0.80) = 2.0 天恰好是干净整数，完全不需要任何分位数线性插值黑箱，心算就能把最惨 2 天的秩序统计量看得一清二楚（切换到 250 天配 98% 就是最惨 5 天，算术逻辑一模一样）。</li><li>陷阱 1（同均值高胜率伪装）：策略甲与策略乙 10 天总盈利分毫不差都是 +10 万元（算术日均 +1.0 万），且策略乙胜率高达 80%（10 天赢 8 天）。</li><li>陷阱 2（独立违约错位）：仓位 U 仅在 D1 违约亏 16 万，仓位 V 仅在 D2 违约亏 16 万，其余 9 天每天各收息 +2 万（10 天累计均净赚 +2 万）；分散组合 P 各投一半仓位，在 D1 和 D2 的盈亏均为 0.5×(−16) + 0.5×(+2) = −7 万元，单日最大爆仓幅度从 16 万大幅降到了 7 万！</li></ul>
+      </div>
+
+      <div class="hc-stage">
+        <div class="hc-stage-tag">STAGE 3 · 一步一表交互式推算台（点击步进，同步高亮上方数据源行）</div>
+        <div class="stepper-controls">
+          <button type="button" class="stepper-nav-btn" data-ledger-prev="ledger_q01_var_cvar_subadd">← 上一步</button>
+          <div class="step-pill-bar"><button type="button" class="step-pill active" data-ledger="ledger_q01_var_cvar_subadd" data-step-idx="0">第 1 步</button><button type="button" class="step-pill" data-ledger="ledger_q01_var_cvar_subadd" data-step-idx="1">第 2 步</button><button type="button" class="step-pill" data-ledger="ledger_q01_var_cvar_subadd" data-step-idx="2">第 3 步</button><button type="button" class="step-pill" data-ledger="ledger_q01_var_cvar_subadd" data-step-idx="3">第 4 步</button><button type="button" class="step-pill" data-ledger="ledger_q01_var_cvar_subadd" data-step-idx="4">第 5 步</button><button type="button" class="step-pill" data-ledger="ledger_q01_var_cvar_subadd" data-step-idx="5">第 6 步</button></div>
+          <button type="button" class="stepper-nav-btn" data-ledger-next="ledger_q01_var_cvar_subadd">下一步推算 →</button>
+          <button type="button" class="stepper-all-btn" data-ledger-all="ledger_q01_var_cvar_subadd">展开全部步骤</button>
+        </div>
+        <div class="step-cards-container">
+          <div class="step-detail-card" data-ledger-card="ledger_q01_var_cvar_subadd" data-step-idx="0" data-hi-rows="0,1"><div class="step-card-header"><span class="step-badge">STEP 1</span><strong>确定尾部样本容量 k，并手算稳健策略甲的 80% VaR 与 80% ES (CVaR)</strong><span class="step-target-tag">目标格：策略甲 VaR_80% 与 ES_80%</span></div><div class="step-calc-grid"><div><span class="calc-label">大白话算术规则</span><div class="calc-val">尾部天数 k = 总天数 10 × (1 − 0.80) = 2 天；亏损记正数 L = −PnL；VaR = 第 2 大亏损，ES = 前 2 大亏损平均值</div></div><div><span class="calc-label">代入玩具表具体数字（零跳步）</span><div class="calc-val mono-calc">策略甲最惨两天为 D1 (亏 6 万) 与 D2 (亏 4 万) → VaR_80%(甲) = 4.0 万；ES_80%(甲) = (6 + 4) ÷ 2 = 5.0 万</div></div><div><span class="calc-label">精确算术结果</span><div class="calc-val calc-res">VaR = 4.0 万, ES = 5.0 万</div></div></div><p class="step-intuition"><strong>为什么这一步非这样算不可：</strong>策略甲没有极端暗雷，门槛上的第 2 惨亏损（4 万）和整个最惨 20% 灾区的平均亏损（5 万）非常接近。</p></div>
+<div class="step-detail-card hidden-step" data-ledger-card="ledger_q01_var_cvar_subadd" data-step-idx="1" data-hi-rows="0,1"><div class="step-card-header"><span class="step-badge">STEP 2</span><strong>定位裸卖期权策略乙的 80% VaR（复现尾部失明现场）</strong><span class="step-target-tag">目标格：策略乙 VaR_80%</span></div><div class="step-calc-grid"><div><span class="calc-label">大白话算术规则</span><div class="calc-val">将策略乙 10 天亏损从大到小排列，取排在第 k = 2 名的单日亏损</div></div><div><span class="calc-label">代入玩具表具体数字（零跳步）</span><div class="calc-val mono-calc">策略乙亏损降序前三位：[D1: +30 万, D2: +2 万, D3: −3 万(即赚3万)] → 排第 2 名的数字是 2.0 万</div></div><div><span class="calc-label">精确算术结果</span><div class="calc-val calc-res">VaR_80%(乙) = 2.0 万</div></div></div><p class="step-intuition"><strong>为什么这一步非这样算不可：</strong>哪怕把 D1 的亏损从 −30 万改成 −100 万（直接破产归零），排第 2 名的 D2 依然是 2.0 万！VaR 的数学定义决定了它对门槛外侧的一切灾难规模完全无感。</p></div>
+<div class="step-detail-card hidden-step" data-ledger-card="ledger_q01_var_cvar_subadd" data-step-idx="2" data-hi-rows="0,1"><div class="step-card-header"><span class="step-badge">STEP 3</span><strong>切换至一致性风险尺子：把策略乙最惨 k = 2 天全部拉进均值算 ES (留给你在表 1.2 亲手填入)</strong><span class="step-target-tag">目标格：策略乙 ES_80%</span></div><div class="step-calc-grid"><div><span class="calc-label">大白话算术规则</span><div class="calc-val">ES_80%(乙) = (策略乙第 1 大亏损 + 策略乙第 2 大亏损) ÷ 2</div></div><div><span class="calc-label">代入玩具表具体数字（零跳步）</span><div class="calc-val mono-calc">把 D1 的 +30 万亏损与 D2 的 +2 万亏损相加后除以 2（请在下方表 1.2 第一道自测格填写结果！）</div></div><div><span class="calc-label">精确算术结果</span><div class="calc-val calc-res">等待你在表 1.2 亲手揭晓</div></div></div><p class="step-intuition"><strong>为什么这一步非这样算不可：</strong>一旦求尾部条件平均，D1 那颗 +30 万的炸弹再也无处藏身，风险读数将瞬间反超策略甲三倍以上。</p></div>
+<div class="step-detail-card hidden-step" data-ledger-card="ledger_q01_var_cvar_subadd" data-step-idx="3" data-hi-rows="0,1,2"><div class="step-card-header"><span class="step-badge">STEP 4</span><strong>手算单一信用仓位 U（及对称仓位 V）各自的 80% VaR 与 80% ES</strong><span class="step-target-tag">目标格：单仓 U、V 的风险读数</span></div><div class="step-calc-grid"><div><span class="calc-label">大白话算术规则</span><div class="calc-val">把单仓 U 的 10 天盈亏变号为亏损并降序排列，取第 2 名为 VaR，前 2 名平均为 ES</div></div><div><span class="calc-label">代入玩具表具体数字（零跳步）</span><div class="calc-val mono-calc">仓位 U 亏损降序：[D1: +16 万, D2: −2 万(赚2万), D3: −2 万...] → 第 2 名 VaR(U) = −2.0 万；前两名均值 ES(U) = (16 + (−2)) ÷ 2 = 14 ÷ 2 = 7.0 万（仓位 V 数字完全对称一致）</div></div><div><span class="calc-label">精确算术结果</span><div class="calc-val calc-res">VaR(U)=VaR(V)=−2.0 万, ES=7.0 万</div></div></div><p class="step-intuition"><strong>为什么这一步非这样算不可：</strong>注意这里的负号含义：亏损 L = −2.0 万代表『排在第 2 惨的那天其实还在净赚 2 万元』！因此在 80% VaR 看来，单押 U 或单押 V 完全没有任何亏损风险。</p></div>
+<div class="step-detail-card hidden-step" data-ledger-card="ledger_q01_var_cvar_subadd" data-step-idx="4" data-hi-rows="0,1"><div class="step-card-header"><span class="step-badge">STEP 5</span><strong>算穿次可加性崩塌：把资金对半分散成组合 P = 0.5U + 0.5V 后，VaR 发生了什么怪事？</strong><span class="step-target-tag">目标格：分散组合 P 的 VaR_80%</span></div><div class="step-calc-grid"><div><span class="calc-label">大白话算术规则</span><div class="calc-val">先算组合 P 每日盈亏：D1 为 0.5×(−16)+0.5×2 = −7 万，D2 为 0.5×2+0.5×(−16) = −7 万，D3–D10 均为 +2 万；再取第 2 大亏损</div></div><div><span class="calc-label">代入玩具表具体数字（零跳步）</span><div class="calc-val mono-calc">组合 P 亏损降序：[D1: +7 万, D2: +7 万, D3: −2 万...] → 请在表 1.2 第二道自测格填出排第 2 名的 VaR_80%(P)，并对比 0.5×VaR(U) + 0.5×VaR(V) = −2.0 万！</div></div><div><span class="calc-label">精确算术结果</span><div class="calc-val calc-res">等待你在表 1.2 亲手锁定铁证</div></div></div><p class="step-intuition"><strong>为什么这一步非这样算不可：</strong>分散投资把单日最大毁灭亏损从 16 万砍半到了 7 万，可第 2 惨的位置被填上了 +7 万亏损，导致 VaR(0.5U+0.5V) 远大于 0.5VaR(U)+0.5VaR(V)——这就是 Artzner 1999 论文震惊金融数学界的反例原型！</p></div>
+<div class="step-detail-card hidden-step" data-ledger-card="ledger_q01_var_cvar_subadd" data-step-idx="5" data-hi-rows="0,1"><div class="step-card-header"><span class="step-badge">STEP 6</span><strong>验证 ES (CVaR) 严守次可加性公理：分散组合 P 的 80% ES</strong><span class="step-target-tag">目标格：分散组合 P 的 ES_80%</span></div><div class="step-calc-grid"><div><span class="calc-label">大白话算术规则</span><div class="calc-val">ES_80%(P) = (组合 P 第 1 大亏损 + 组合 P 第 2 大亏损) ÷ 2，检验是否 ≤ 0.5×ES(U) + 0.5×ES(V)</div></div><div><span class="calc-label">代入玩具表具体数字（零跳步）</span><div class="calc-val mono-calc">ES_80%(P) = (7.0 + 7.0) ÷ 2 = 7.0 万；单仓加权和 = 0.5 × 7.0 + 0.5 × 7.0 = 7.0 万 → 7.0 ≤ 7.0 恒成立！</div></div><div><span class="calc-label">精确算术结果</span><div class="calc-val calc-res">ES_80%(P) = 7.0 万 (公理守恒)</div></div></div><p class="step-intuition"><strong>为什么这一步非这样算不可：</strong>无论违约事件怎么错位组合，尾部积分平均永远满足 ES(w₁U + w₂V) ≤ w₁ES(U) + w₂ES(V)，从数学根源上消除了拆账钻空子与惩罚分散化的荒诞激励。</p></div>
+        </div>
+      </div>
+
+      <div class="hc-stage">
+        <div class="hc-stage-tag">STAGE 4 · 完整手算台账与留白自测格（YOUR TURN）</div>
+        <div class="table-caption">表 1.2 · 五个头寸风险与收益汇总对照总台账（单位：万元；请在下方亲手填出两个遮罩格完成证明）</div>
+        <div class="table-scroll">
+          <table class="fp-table">
+            <thead><tr><th>策略 / 资产组合</th><th>10 日总盈利</th><th>胜率</th><th>单日极值最大亏损</th><th>第 2 惨门槛 80% VaR</th><th>最惨 20% 均值 80% ES (CVaR)</th><th>风控法医诊断结论</th></tr></thead>
+            <tbody><tr><td>策略甲 (稳健趋势)</td><td>+10.0</td><td>70%</td><td>6.0</td><td>4.0</td><td>5.0</td><td>✓ 尾部温和可控，真实夏普扎实</td></tr><tr><td>策略乙 (裸卖期权)</td><td>+10.0</td><td>80%</td><td>30.0</td><td>2.0 (假安全!)</td><td class="your-turn-td"><button type="button" class="yt-trigger-btn" data-yt-target="ledger_q01_var_cvar_subadd___YOUR_TURN_ES_B__">✍️ 轮到你手算（点击验算）</button><span class="yt-revealed-val hidden" id="val_ledger_q01_var_cvar_subadd___YOUR_TURN_ES_B__">16</span></td><td>✗ VaR 被骗，ES 揪出 3.2 倍尾部核弹</td></tr><tr><td>单一仓位 U</td><td>+2.0</td><td>90%</td><td>16.0</td><td>-2.0 (门槛日仍赚)</td><td>7.0</td><td>单押集中暴露 16 万违约极值</td></tr><tr><td>单一仓位 V</td><td>+2.0</td><td>90%</td><td>16.0</td><td>-2.0 (门槛日仍赚)</td><td>7.0</td><td>单押集中暴露 16 万违约极值</td></tr><tr><td>分散组合 P (0.5U+0.5V)</td><td>+2.0</td><td>80%</td><td>7.0 (极值砍半!)</td><td class="your-turn-td"><button type="button" class="yt-trigger-btn" data-yt-target="ledger_q01_var_cvar_subadd___YOUR_TURN_VAR_P__">✍️ 轮到你手算（点击验算）</button><span class="yt-revealed-val hidden" id="val_ledger_q01_var_cvar_subadd___YOUR_TURN_VAR_P__">7</span></td><td>7.0 (≤ 7.0 守恒)</td><td>⚡ 铁证：VaR 暴涨 9 万惩罚分散，ES 完美自洽</td></tr></tbody>
+          </table>
+        </div>
+        
+        <div class="yt-card" id="card_ledger_q01_var_cvar_subadd___YOUR_TURN_ES_B__">
+          <div class="yt-card-title">✍️ 纸笔自测格：裸卖期权策略乙的 80% Expected Shortfall (CVaR)</div>
+          <p class="yt-prompt">已知策略乙在 10 天中最惨的两天分别为 D1（亏损 +30 万元）和 D2（亏损 +2 万元）。请心算这两天亏损的算术平均值 (30 + 2) ÷ 2：</p>
+          <div class="yt-input-row">
+            <input type="text" class="yt-input" id="in_ledger_q01_var_cvar_subadd___YOUR_TURN_ES_B__" placeholder="输入你手算的数字..." data-ans="16" />
+            <button type="button" class="yt-check-btn" data-yt-id="ledger_q01_var_cvar_subadd___YOUR_TURN_ES_B__">核对答案并展开算式</button>
+            <span class="yt-feedback" id="fb_ledger_q01_var_cvar_subadd___YOUR_TURN_ES_B__"></span>
+          </div>
+          <div class="yt-derivation hidden" id="der_ledger_q01_var_cvar_subadd___YOUR_TURN_ES_B__">
+            <strong>标准零跳步手算过程（答案 = <code>16</code>）：</strong>
+            <p>ES_80%(乙) = (L_(1) + L_(2)) ÷ 2 = (30 + 2) ÷ 2 = 16（写 16 或 16.0 均正确，单位：万元）。对比策略甲的 ES = 5.0 万元，CVaR 一眼看穿策略乙的真实尾部风险是策略甲的 16 ÷ 5 = 3.2 倍，彻底粉碎了 80% VaR（2 万 vs 4 万）制造的假安全幻觉！</p>
+          </div>
+        </div>
+        
+        <div class="yt-card" id="card_ledger_q01_var_cvar_subadd___YOUR_TURN_VAR_P__">
+          <div class="yt-card-title">✍️ 纸笔自测格：对半分散组合 P = 0.5U + 0.5V 的 80% VaR</div>
+          <p class="yt-prompt">分散组合 P 的 10 天亏损从大到小排序为 [+7, +7, −2, −2, −2, −2, −2, −2, −2, −2] 万元。请写出排在第 2 名的 80% VaR(P) 数值，体会它为什么违背了次可加性：</p>
+          <div class="yt-input-row">
+            <input type="text" class="yt-input" id="in_ledger_q01_var_cvar_subadd___YOUR_TURN_VAR_P__" placeholder="输入你手算的数字..." data-ans="7" />
+            <button type="button" class="yt-check-btn" data-yt-id="ledger_q01_var_cvar_subadd___YOUR_TURN_VAR_P__">核对答案并展开算式</button>
+            <span class="yt-feedback" id="fb_ledger_q01_var_cvar_subadd___YOUR_TURN_VAR_P__"></span>
+          </div>
+          <div class="yt-derivation hidden" id="der_ledger_q01_var_cvar_subadd___YOUR_TURN_VAR_P__">
+            <strong>标准零跳步手算过程（答案 = <code>7</code>）：</strong>
+            <p>排在第 1 名和第 2 名的亏损都是 +7 万元，因此 VaR_80%(P) = 7（或 7.0 万元）。而两个子仓位单独算的加权和是 0.5 × (−2.0) + 0.5 × (−2.0) = −2.0 万元。7.0 &gt; −2.0！明明把单日最惨亏损从 16 万分散降低到了 7 万，VaR 风险读数却从 −2 万反向暴增到 +7 万，这就是 VaR 违背次可加性公理的手算铁证。</p>
+          </div>
+        </div>
+        
+      </div>
+
+      <div class="hc-stage hc-stage-formula">
+        <div class="hc-stage-tag">STAGE 5 · 从算术表“长出”标准数学公式 + 出身户口与学界共识评级</div>
+        <p>算完上面那张 10 天整数表，再看风险工程教材与 Rockafellar &amp;amp; Uryasev (2000) 论文里的 Expected Shortfall（CVaR）定义式与凸优化转化公式，每一个字母都长在刚才那两步算术上：<span class="hover-tip">（💡 鼠标悬停或点击公式中的彩色符号，下方表格同步高亮它对应的玩具数字）</span></p>
+        <div class="formula-display-card" data-formula-scope="ledger_q01_var_cvar_subadd">
+          <div class="fp-eq"><span class="eq-sym" data-sym="es_a">ES<sub>α</sub>(L)</span> = <span class="eq-frac"><span class="eq-num">1</span><span class="eq-den">1 − <span class="eq-sym" data-sym="alpha">α</span></span></span> ∫<sub><span class="eq-sym" data-sym="alpha">α</span></sub><sup>1</sup> <span class="eq-sym" data-sym="var_u">VaR<sub>u</sub>(L)</span> du &nbsp;≈&nbsp; <span class="eq-frac"><span class="eq-num">1</span><span class="eq-den"><span class="eq-sym" data-sym="k_tail">k</span></span></span> ∑<sub>i=1</sub><sup><span class="eq-sym" data-sym="k_tail">k</span></sup> <span class="eq-sym" data-sym="l_ord">L<sub>(i)</sub></span></div>
+        </div>
+        <div class="table-scroll">
+          <table class="fp-table sym-table" data-sym-table="ledger_q01_var_cvar_subadd">
+            <thead><tr><th>公式符号</th><th>大白话物理 / 统计 / 金融含义</th><th>对应上方玩具手算表具体数值</th></tr></thead>
+            <tbody><tr class="sym-map-row" data-sym-row="es_a"><td class="sym-col">ES<sub>α</sub>(L)</td><td>损失变量 L 在置信水平 α 下的期望亏空（Expected Shortfall / CVaR）——极端尾部灾区内的平均亏损额</td><td class="mono-calc">策略甲: 5.0 万；策略乙: 16.0 万；分散组合 P: 7.0 万</td></tr><tr class="sym-map-row" data-sym-row="alpha"><td class="sym-col">α / (1 − α)</td><td>α 为安全置信水平（如 80% 或巴塞尔 97.5%）；分母 (1 − α) 即被划入极端尾部的概率宽度（20% 或 2.5%）</td><td class="mono-calc">α = 0.80，尾部概率宽度 1 − α = 0.20</td></tr><tr class="sym-map-row" data-sym-row="var_u"><td class="sym-col">VaR<sub>u</sub>(L)</td><td>连续情形下从门槛分位点 u = α 一路滑向最极端顶点 u = 1 的每一层分位亏损；积分除以宽度 (1−α) 即把整个尾巴抹平求均值</td><td class="mono-calc">在离散 10 天账本中对应 α=0.80 到 1.00 区间内的全部极端亏损日</td></tr><tr class="sym-map-row" data-sym-row="k_tail"><td class="sym-col">k</td><td>离散样本中落入最惨 (1 − α) 尾部的交易日天数：k = N × (1 − α)</td><td class="mono-calc">N = 10 天 × 0.20 = 最惨的 k = 2 天</td></tr><tr class="sym-map-row" data-sym-row="l_ord"><td class="sym-col">L<sub>(i)</sub></td><td>带括号下标的次序统计量：将 N 天的亏损额 L = −PnL 按从大到小（从最惨到最好）排好序后的第 i 名</td><td class="mono-calc">策略乙 L_(1) = +30 万（最惨日），L_(2) = +2 万（第 2 惨门槛日，恰为 VaR_80%）</td></tr></tbody>
+          </table>
+        </div>
+
+        <div class="genealogy-consensus-grid">
+          <div class="genealogy-card">
+            <div class="gc-label">📜 公式谱系与出身鉴定（Formula Genealogy）</div>
+            <p><strong>出身类型：</strong>公理化风险度量与凸优化构造（Axiomatic Coherent Risk Measure，为修复分位数 VaR 非凸与违背次可加性而严格构造的尾部条件期望算子）</p>
+            <p><strong>原始文献：</strong><code>Artzner et al. (1999) Mathematical Finance 9:203-228; Rockafellar &amp; Uryasev (2000) Journal of Risk 2:21-41</code></p>
+            <p><strong>构造来龙去脉：</strong>Artzner 团队先定下合格风险尺子必须满足的四条公理并导出尾部上确界期望表示；随后优化大师 Rockafellar 与 Uryasev 构造了辅助函数 F_α(w, ζ) = ζ + [1/(N(1−α))] ∑ max(L_i(w) − ζ, 0)，证明对阈值 ζ 与组合权重 w 同时求最小即可一次性算出 VaR（最优 ζ*）并最小化 CVaR，把原本棘手的分位数非凸问题变成了标准线性规划。</p>
+          </div>
+          <div class="consensus-card cons-green">
+            <div class="gc-label">⚖️ 学界与工业界共识度评级</div>
+            <div class="consensus-badge">🟢 理论公理与国际金融监管铁律（Basel III 法定标准，但有限样本历史直算仍受限于『样本内未发生过的黑天鹅』）</div>
+            <p>在风险度量的数学自洽性与组合凸优化性质上，ES / CVaR 完胜 VaR 已成学术界与巴塞尔监管体系的绝对共识；但在实盘落地估计时必须警惕一条统计边界：</p>
+            <div class="dissent-list"><strong>边界批评与反例文献：</strong><ul><li>回测可检验性（Elicitability）争议：Gneiting (2011) JASA [DOI: 10.1198/jasa.2011.r10138] 指出单独的 ES 不像分位数 VaR 那样拥有严格一致的单变量评分函数，事后模型回测检验需将 (VaR, ES) 联合检验（Acerbi &amp; Szekely 2014）。</li><li>有限历史窗口盲区：由于 ES 需要对更深处的尾部求平均，当样本量较短（如仅取最近 250 个平静交易日）时，纯历史模拟算出的 97.5% ES 只平均了最差 6 天，若过去一年没发生股灾依然会低估危机风险——因此巴塞尔 BCBS d457 强制要求同时叠加 2008 级别连续 12 个月高压窗口（Stressed ES）或耦合极值理论帕累托尾拟合。</li></ul></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    
+      
+    <section class="audit-dashboard" id="audit_ch01">
+      <div class="audit-banner">
+        <span class="hc-eyebrow">FIVE DEEP-AUDIT PROTOCOLS · 钻牛角尖五大强制审计档案</span>
+        <h3>从现实生成机制、试剂/阈值溯源、静默翻车边界到图谱法医解剖与方法裁决</h3>
+      </div>
+
+      <!-- Protocol 1 -->
+      <div class="audit-panel" id="audit_ch01_mech">
+        <div class="audit-panel-head">
+          <span class="audit-num">审计协议 I</span>
+          <h4>底层现实生成机制五问审计：量化数据库里的价格、成交量与因子截面是怎么从真实市场长出来的？</h4>
+        </div>
+        <div class="mech-five-grid">
+          <div class="mech-card">
+            <span class="mech-q">1. 物理空间与真实实体（Where &amp; What）</span>
+            <p>数据源头并非数学随机数生成器，而是证券/期货交易所主机撮合内存中的双边限价订单簿（LOB）、中国结算/存管机构的股东除权登记账本，以及上市公司按法定披露窗口提交的财务报表数据库。每一行日线 Bar（开高低收量）都是当天数万笔离散买卖委托单在最小报价单位（Tick Size，如 A 股 0.01 元）网格上相互碰撞消化的汇总残影。</p>
+          </div>
+          <div class="mech-card">
+            <span class="mech-q">2. 真实物理化学 / 制度 / 几何驱动力（How It Happens）</span>
+            <p>驱动价格跳动与回测损耗的是三条刚性制度与资金流力学：① <strong>流动性消耗与平方根冲击律</strong>：吃单方（Taker）消耗挂单方（Maker）深度，大资金调仓在时间上拆单仍会引发明牌跟风与库存风险补偿，实证冲击成本约为 ΔP/P ≈ Y·σ·√(Q/V)；② <strong>涨跌停与停牌锁死机制</strong>：在 A 股或期货涨跌停板上，虽然屏幕显示跌停价，但买盘挂单量为 0，卖盘排队数百万手——回测代码按跌停收盘价顺利『止损卖出』，实盘根本卖不掉一股，只能眼睁睁连吃次日第二个跌停；③ <strong>财报时点双时间戳（报告期 vs 实际披露日）</strong>：一季报统计截止日是 3 月 31 日，但真实公告发布日通常在 4 月下旬。</p>
+          </div>
+          <div class="mech-card">
+            <span class="mech-q">3. 人类实验 / 历史实证证据链（How We Know）</span>
+            <p>业界是如何证实回测与实盘之间存在巨大微观鸿沟的？核心实证来自机构交易台执行缺口（Implementation Shortfall, Perold 1988）长期审计库（如华尔街 Frazzini, Israel &amp;amp; Moskowitz 2018 在 AQR 近二十年 1.7 万亿美元真实机构交割单上的测算）：许多学术论文发表的月度异象因子在扣除真实大资金冲击成本、借券融券费率及退市股票清算损失后，净超额收益直接归零甚至转负。</p>
+          </div>
+          <div class="mech-card">
+            <span class="mech-q">4. 演化或工程设计必然性（Why This Design）</span>
+            <p>为什么现代交易所要采用离散最小价位（Tick）的连续双边竞价订单簿与除权参考价折算制度，而不是连续报价曲线？离散最小价位强制赋予了排在前面的限价挂单『价格优先基础上的时间排队保护』——如果没有 1 分钱最小台阶，高频算法只需多出 0.00001 元就能零成本插队到所有提供流动性的挂单前面，导致无人愿意挂单提供深度；而除权日按股本扩张比例下调名义股价，则是为了保持单股面值处于散户与整手（100 股）易于交易的价格区间。</p>
+          </div>
+          <div class="mech-card mech-card-wide">
+            <span class="mech-q">5. 数据矩阵投影与伪影指纹（Data Footprint &amp; Artifacts）</span>
+            <p>这套市场微观制度在历史数据表里留下了四个极易欺骗 AI 与初学者的致命伪影：① <strong>买卖价差反弹伪影（Bid-Ask Bounce, Roll 1984）</strong>：不活跃品种最后一笔成交在买一和卖一之间随机跳动，在日内/日线收益上凭空制造出显著的『一阶负自相关』，让天真的均值回归策略在回测中不扣价差狂赚假钱；② <strong>幸存者偏差（Survivorship Bias）</strong>：廉价商业数据包只收录『今天还活着的股票』，漏掉了历史上因财务造假或破产已退市的几百只归零股，导致任何『抄底暴跌低估值股』策略在回测中百战百胜；③ <strong>未对齐财报时间戳穿越</strong>：直接按 `report_date = 03-31` 关联财务因子，让策略提前一个月精准买入业绩预增股；④ <strong>一字涨跌停幽灵成交</strong>：回测在开盘一字涨停板上满仓买进、一字跌停板上全身而退。</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Protocol 2 -->
+      <div class="audit-panel" id="audit_ch01_prov">
+        <div class="audit-panel-head">
+          <span class="audit-num">审计协议 II</span>
+          <h4>关键试剂 / 常数 / 代码“魔法数字”出身溯源与敏感性推演</h4>
+        </div>
+        <div class="table-scroll">
+          <table class="fp-table">
+            <thead>
+              <tr>
+                <th>试剂 / 参数 / 阈值</th>
+                <th>出身鉴定与原始出处</th>
+                <th>分子机理 / 算术依据</th>
+                <th>翻倍或减半的敏感性后果</th>
+              </tr>
+            </thead>
+            <tbody><tr><td><strong>年化波动率与夏普乘数 √252 (≈ 15.8745)</strong><br><span class="mini-tag">将日度标准差放大 √252 倍、日均超额收益放大 252 倍，使日夏普乘以 √252 得年化夏普</span></td><td><span class="origin-pill">独立同分布方差可加推论</span><br><small>Sharpe (1966) J Business; Lo (2002) Financial Analysts Journal [DOI: 10.2469/faj.v58.n4.2453]</small></td><td>一年扣除周末与法定休市约有 252 个股票交易日（加密货币全年无休则用 √365）。数学上，只有当 252 天的日收益彼此独立不相关（零自相关）时，全年总方差才等于 252 × 日方差，开根号后年标准差才等于 √252 × 日标准差，从而年化夏普 = (252·μ_d) ÷ (√252·σ_d) = √252 · SR_d。</td><td>一旦日收益存在正自相关（例如流动性差的私募估值平滑或趋势持仓隔日粘性，设一阶自相关 ρ = +0.20），真实年方差会膨胀 (1+ρ)/(1−ρ) = 1.50 倍！此时闭眼乘 √252 会让年化夏普凭空虚高 √1.50 − 1 = +22.5%（Lo 2002 精确修正法则）。</td></tr><tr><td><strong>巴塞尔协议 III 97.5% ES 置信切点</strong><br><span class="mini-tag">替代旧版 99% VaR 的法定交易账簿尾部风险置信水平（取最惨 2.5% 损失均值）</span></td><td><span class="origin-pill">标准正态资本等价标定</span><br><small>BCBS d457 (2019) Minimum capital requirements for market risk</small></td><td>在标准正态分布 N(0,1) 下，99% 分位点 z_0.99 = 2.326σ，而 97.5% 尾部条件期望 φ(1.960)÷0.025 = 2.338σ。两者在正态无肥尾基准下几乎完全相等，实现了从非一致性 VaR 向一致性 ES 切换时的平滑基准过渡，同时对任何超额肥尾施加重罚。</td><td>若放宽至 90% ES（最惨 10% 均值），指标样本量大、统计方差小，但会混入大量日常温和回调从而冲淡极端崩盘权重；若推高至 99.5% ES，在 250 天历史窗口里只剩 1.25 个样本点，估计误差急剧放大，必须改用极值理论（EVT）参数尾拟合。</td></tr><tr><td><strong>因子横截面去极值 3 × 1.4826 × MAD</strong><br><span class="mini-tag">多因子预处理中替代『均值 ± 3σ』的稳健离群值缩尾（Winsorization）边界</span></td><td><span class="origin-pill">正态四分位逆函数精确常数</span><br><small>Hampel (1974) JASA; Rousseeuw &amp; Croux (1993)</small></td><td>当全市场某只股票市盈率出现 10,000 倍极端离群值时，普通样本均值和标准差 σ 本身就被这一个数拉炸了，导致『均值±3σ』把所有极端值和正常值全包进去而去极值失灵。MAD 定义为 |X_i − median(X)| 的中位数（50% 崩溃点）；而在标准正态分布中 P(|Z| ≤ 0.67449) = 0.50，即正态 MAD = 0.67449σ，取倒数 1 ÷ 0.67449 = 1.4826，故 1.4826 × MAD 就是抗污染的等效标准差 σ̂！</td><td>若漏乘 1.4826 直接卡 3 × MAD，实际等效只卡了 3 × 0.6745 = 2.02σ，会把横截面上近 4.3% 的真实头部强信号股误当离群值削平；若放大到 6 × 1.4826 × MAD，则财务异常极端股会残留在截面回归中扭曲因子斜率。</td></tr><tr><td><strong>回测夏普门槛 SR &gt; 2.0 与缩水夏普检验</strong><br><span class="mini-tag">衡量每承担 1 单位年化总波动所获取的超额年化收益比值</span></td><td><span class="origin-pill">多重检验极值统计经验线</span><br><small>Bailey &amp; López de Prado (2014) J Portfolio Management [DOI: 10.3905/jpm.2014.40.5.094]</small></td><td>若研究员在 5 年纯白噪声随机游走数据（真实夏普为 0）上独立尝试 M = 100 组均线或机器学习超参数并挑出表现最好的那一组，根据极值统计期望 E[max Z] ≈ √(2·ln M)，光靠碰运气挑出的最高年化夏普期望值本身就高达 √(2·ln 100 ÷ 5) ≈ 1.36！因此未经尝试次数 M 与负偏度/高峰度折算的孤立 SR = 1.5–2.0 极可能只是过拟合噪音。</td><td>回测尝试过的参数组合与因子变体总数 M 每扩大 10 倍，必须通过的最低真实夏普门槛就随 √(ln M) 水涨船高；不记录试验总次数 M 而只汇报最终最优回测，等同于生信里测两万个基因不做 FDR 校正直接拿原始 p &lt; 0.05 发文章。</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Protocol 3 -->
+      <div class="audit-panel" id="audit_ch01_env">
+        <div class="audit-panel-head">
+          <span class="audit-num">审计协议 III</span>
+          <h4>四象限适用边界与“静默翻车”预警契约（Operating Envelope）</h4>
+        </div>
+        <div class="envelope-grid">
+          <div class="env-card env-valid">
+            <div class="env-title">✅ ① 准入前提（何时可以使用）</div>
+            <p>① 行情与基本面数据严格满足 <strong>Point-in-Time（历史时点因果快照）</strong>：包涵全部已退市股票历史轨迹、按实际公告发布时间戳解锁财报、分离后复权收益与未复权成交约束；② 回测撮合已扣除符合资金规模的<strong>双边佣金、印花税、买卖价差及流动性冲击滑点</strong>，且涨跌停/停牌无法成交订单严格顺延或拒单；③ 风险评估同时报告<strong>对数几何年化收益（CAGR）、最大水下回撤与恢复期、97.5% CVaR（含高压窗口 Stressed ES）以及经尝试次数校正的缩水夏普比率（DSR）</strong>。</p>
+          </div>
+          <div class="env-card env-nogo">
+            <div class="env-title">🚫 ② 绝对禁区（何时严禁使用）</div>
+            <p>① <strong>严禁对负偏度衍生品/期权卖方/高杠杆套息策略单独使用正态方差夏普比率与分位数 VaR 定仓位</strong>（两者均无法识别尾部非线性爆仓）；② <strong>严禁在多期复利与杠杆资金分配中直接最大化算术期望收益率</strong>（会导致过度杠杆越过 2×Kelly 红线归零）；③ <strong>严禁在全样本数据上做完特征筛选、去极值或标准化后再切分训练集与测试集</strong>（全样本均值/方差本身已泄漏未来分布范围）。</p>
+          </div>
+          <div class="env-card env-silent">
+            <div class="env-title">⚠️ ③ 静默翻车区（程序不报错、图很漂亮，但结论 100% 错误！）</div>
+            <p><strong>三大最隐蔽的量化静默爆仓现场（代码 0 报错、回测夏普 &gt; 3.0，一上实盘就亏穿）：</strong><br>1. <strong>同根 K 线收盘价产信号即按同根收盘价成交（Close-on-Close 穿越）</strong>：例如用今日收盘价算出 RSI 超卖或日线突破，代码里忘了把持仓权重 `shift(1)` 顺延到次日开盘/均价，等于每天下午 3 点收盘看完答案后时光倒流回 2 点 59 分成交，回测夏普轻松飙上 5.0，实盘直接倒亏。<br>2. <strong>危机时刻资产相关性坍缩至 1（Correlation Breakdown）</strong>：平时回测里股票多头、信用债与商品策略两两相关性仅 0.10，用平静期历史协方差算出的组合 97.5% CVaR 极低，于是放心地上了 4 倍组合杠杆；一旦爆发全市场流动性挤兑（如 2008 年 9 月或 2020 年 3 月），所有风险资产被基金同步抛售换现金，相关性瞬间从 0.10 跳升至 0.90，分散化护盾当场蒸发，实际回撤击穿平静期 CVaR 三倍以上！<br>3. <strong>用前复权价格做低价过滤或均值回归锚点</strong>：无意间把未来多年连续高送转分红的大牛股在十年前打成『超低价股』全数买进，造出年化 50% 的纯时间穿越幻觉。</p>
+          </div>
+          <div class="env-card env-qc">
+            <div class="env-title">🔒 ④ 前置质控锁（满足什么核验才可采信）</div>
+            <p>策略获批实盘资金前必须通过四道硬核质控锁：① <strong>信号延迟压力测试</strong>：把所有交易信号故意再往后推迟 1 根 K 线成交，若年化超额瞬间从 +30% 暴跌成 −15%，99% 存在同周期未来函数或微观价差反弹假象；② <strong>成本翻倍存活测试</strong>：将滑点与手续费调至实盘预估的 2.0 倍重跑，检验净超额是否依然稳健为正；③ <strong>高压历史窗口压力测试（Stressed CVaR）</strong>：单独截取 2008 金融危机、2015 股灾流动性千股跌停、2020 疫情熔断等极端时段核算最大回撤与 97.5% ES；④ <strong>偏度与峰度体检</strong>：检查日收益序列样本偏度（Skewness），凡显著为负（如 &lt; −0.5）者一律禁止用普通夏普排名，强制按单位 CVaR 收益比（STARR Ratio = CAGR ÷ CVaR）重新裁决。</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Protocol 4 -->
+      <div class="audit-panel" id="audit_ch01_plot">
+        <div class="audit-panel-head">
+          <span class="audit-num">审计协议 IV</span>
+          <h4>图谱法医解剖室：量化策略累计净值曲线（Log-NAV Equity Curve）与水下回撤图法医解剖</h4>
+        </div>
+        <div class="plot-meta-grid">
+          <div class="plot-meta-item">
+            <span class="calc-label">图上 1 个几何元素代表什么实体？</span>
+            <p>图上折线的 <strong>1 个时间切片拐点 (t, Y_t) = 初始投入的 1.00 元本金在扣除截至时刻 t 的全部交易滑点、佣金与融资利息后，按真实可成交仓位逐期复利滚出来的账户净资产（及其相对于历史最高水位线的缩水百分比）</strong>。</p>
+          </div>
+          <div class="plot-meta-item">
+            <span class="calc-label">横坐标（X 轴）算术定义与尺度含义</span>
+            <p>横轴为 <strong>严格单调递增的自然交易日历时间 t</strong>（必须同时覆盖样本内研发期 In-Sample 与严格冻结参数后的样本外盲测期 Out-of-Sample，并用竖直分界虚线显式标出冻结日，严禁把调参偷看过的区间伪装成样本外）。</p>
+          </div>
+          <div class="plot-meta-item">
+            <span class="calc-label">纵坐标（Y 轴）算术定义与尺度含义</span>
+            <p>标准法医级净值图必须采用<strong>上下双联窗纵轴</strong>：上半窗纵轴必须是 <strong>对数刻度累计净值 <code>log₁₀(NAV_t)</code></strong>（绝不能用普通线性轴！因为在对数轴上，从 1 涨到 2 的 +100% 与从 10 涨到 20 的 +100% 高度完全相等，固定年化复利对应固定斜率直线；而在线性轴上，早期从 1.0 亏到 0.5 的腰斩惨剧会被后期涨到 15 的高度挤压成肉眼看不见的一条贴地平线！）；下半窗纵轴为 <strong>水下回撤率 <code>DD_t = (NAV_t ÷ max_{s≤t} NAV_s) − 1</code></strong>（取值 ≤ 0%，直观暴露每一轮亏损的真实深度与爬出泥潭所需的『水下驻留时间』）。</p>
+          </div>
+        </div>
+        <div class="dual-svg-grid">
+          <figure class="svg-card svg-healthy">
+            <div class="svg-tag tag-ok">✓ 真实健康信号图谱特征</div>
+            <svg role="img" viewBox="0 0 380 250" xmlns="http://www.w3.org/2000/svg"><title>量化策略累计净值曲线（Log-NAV Equity Curve）与水下回撤图法医解剖 健康图谱</title>
+  <defs>
+    <marker id="arr-q01-eq-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F766E"/>
+    </marker>
+  </defs>
+  <rect width="380" height="250" fill="#FAF8F3"/>
+  <!-- Top Pane: Log-Scale NAV -->
+  <rect x="46" y="18" width="314" height="122" fill="#FFFFFF" stroke="#C8C1B4"/>
+  <text x="54" y="34" font-family="PingFang SC, sans-serif" font-size="10.5" font-weight="700" fill="#166534">上半窗：对数坐标累计净值 (Log₁₀ NAV，扣双边滑点后)</text>
+  <path d="M 52 128 L 82 118 L 106 124 L 142 102 L 172 108 L 214 84 L 248 90 L 296 62 L 326 67 L 354 48" fill="none" stroke="#0F766E" stroke-width="2.3"/>
+  <text x="16" y="96" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#3F3F46" transform="rotate(-90 16 96)">log(NAV)</text>
+  <text x="56" y="54" font-family="PingFang SC, sans-serif" font-size="10" fill="#3F3F46">对数轴上斜率恒定 = 复利年化增速稳定</text>
+
+  <!-- Bottom Pane: Underwater Drawdown -->
+  <rect x="46" y="152" width="314" height="72" fill="#FFFFFF" stroke="#C8C1B4"/>
+  <text x="54" y="167" font-family="PingFang SC, sans-serif" font-size="10.5" font-weight="700" fill="#1D4ED8">下半窗：水下回撤曲线 DD(t) = NAV(t)/Peak(t) − 1</text>
+  <path d="M 52 174 L 82 174 L 106 192 L 132 174 L 172 198 L 204 174 L 248 190 L 282 174 L 326 188 L 350 174 Z" fill="#BFDBFE" stroke="#1D4ED8" stroke-width="1.5"/>
+  <text x="20" y="178" font-family="JetBrains Mono, monospace" font-size="9" fill="#3F3F46">0%</text>
+  <text x="12" y="216" font-family="JetBrains Mono, monospace" font-size="9" fill="#3F3F46">-12%</text>
+  <text x="115" y="240" font-family="PingFang SC, sans-serif" font-size="10.5" fill="#18181B">回撤深度受控且迅速修复创新高（短水下驻留期）</text>
+</svg>
+          </figure>
+          <figure class="svg-card svg-artifact">
+            <div class="svg-tag tag-bad">✗ 典型病态/伪影翻车图谱特征</div>
+            <svg role="img" viewBox="0 0 380 250" xmlns="http://www.w3.org/2000/svg"><title>量化策略累计净值曲线（Log-NAV Equity Curve）与水下回撤图法医解剖 病态伪影图谱</title>
+  <defs>
+    <marker id="arr-q01-eq-bad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#991B1B"/>
+    </marker>
+  </defs>
+  <rect width="380" height="250" fill="#FAF8F3"/>
+  <!-- Top Pane: Linear-Scale Deception + Lookahead / Tail Cliff -->
+  <rect x="46" y="18" width="314" height="122" fill="#FFFFFF" stroke="#C8C1B4"/>
+  <text x="54" y="34" font-family="PingFang SC, sans-serif" font-size="10.5" font-weight="700" fill="#991B1B">上半窗：普通线性轴欺骗 + 样本内过拟合 + 实盘断崖</text>
+  <!-- In-sample ruler-straight curve then out-of-sample cliff -->
+  <line x1="274" y1="18" x2="274" y2="224" stroke="#991B1B" stroke-width="1.3" stroke-dasharray="4,3"/>
+  <path d="M 52 132 L 110 129 L 165 121 L 215 102 L 252 72 L 274 42 L 284 114 L 315 119 L 352 126" fill="none" stroke="#991B1B" stroke-width="2.3"/>
+  <text x="56" y="116" font-family="PingFang SC, sans-serif" font-size="9.5" fill="#9A3412">病灶① 早期腰斩 -50% 在线性轴被压成平线</text>
+  <text x="172" y="56" font-family="PingFang SC, sans-serif" font-size="9.5" fill="#991B1B">病灶② 零回撤45°直线(未来函数)</text>
+  <text x="278" y="88" font-family="PingFang SC, sans-serif" font-size="9.5" font-weight="700" fill="#991B1B">上线实盘闪崩!</text>
+
+  <!-- Bottom Pane: Deep Unrecovered Underwater Pit -->
+  <rect x="46" y="152" width="314" height="72" fill="#FFFFFF" stroke="#C8C1B4"/>
+  <path d="M 52 172 L 88 212 L 138 172 L 274 172 L 284 218 L 354 220 L 354 172 Z" fill="#FECACA" stroke="#991B1B" stroke-width="1.5"/>
+  <text x="12" y="218" font-family="JetBrains Mono, monospace" font-size="9" fill="#991B1B">-65%</text>
+  <text x="58" y="240" font-family="PingFang SC, sans-serif" font-size="10.5" fill="#991B1B">病灶③ 水下深坑揭穿早期 -50% 巨亏与样本外尾部爆仓</text>
+</svg>
+          </figure>
+        </div>
+        <div class="forensics-guide-box">
+          <strong>🔍 肉眼鉴伪法医指南：</strong>审阅任何量化路演或 AI 产出的净值图，三招即可拆穿 90% 的包装把戏：① <strong>凡只给普通线性轴净值图、拒不展示对数轴与水下回撤子图者，高度警惕早期巨亏掩盖</strong>（把线性图前两年的微小波纹换算回百分比，往往藏着 −45% 以上的爆仓级回撤，见右图病灶①与③）；② <strong>对数轴上完全没有自然回撤毛刺的『尺子级 45 度光滑斜线』不是神仙，而是未来函数或估值平滑</strong>（真实二级市场受流动性与宏观冲击必然存在阶段性水下回撤，零回撤直线几乎 100% 混入了收盘价穿越或前复权泄漏，一旦越过样本外红线立即断崖跳水，见右图病灶②）；③ <strong>盯紧『收益回撤形态不对称性』</strong>：若平时净值像蚂蚁爬坡一样每天缓慢微涨，却每隔一年半载出现一根垂直向下的断崖长阴线，水下回撤图呈『平顶深井状』，这是典型的负偏度卖尾部风险策略，绝不可被其平时的高夏普迷惑。
+        </div>
+      </div>
+
+      <!-- Protocol 5 -->
+      <div class="audit-panel" id="audit_ch01_verdict">
+        <div class="audit-panel-head">
+          <span class="audit-num">审计协议 V</span>
+          <h4>管线上下游耦合契约与同类方法正面选型裁决</h4>
+        </div>
+        <div class="coupling-strip">
+          <div class="coup-node"><strong>上游输入契约：</strong>上游承接经 Point-in-Time 审计的<strong>双轨行情与基本面库</strong>（后复权总回报因子算收益 + 未复权实盘价/停牌涨跌停状态算交易可行性 + 按实际披露日对齐的财务截面），经 <code>3 × 1.4826 × MAD</code> 横截面去极值与行业/市值正交化后输出预期超额收益向量与情景损益矩阵。</div>
+          <div class="coup-arrow">➔</div>
+          <div class="coup-node"><strong>下游消费契约：</strong>下游输入至 <strong>Rockafellar-Uryasev 凸组合优化器与实盘风控网关</strong>：以收缩协方差矩阵或历史/压力情景矩阵为基础，在硬性约束组合 <code>97.5% CVaR ≤ 风控预算上限</code> 及换手冲击成本惩罚下，解出次日目标持仓权重，并按『半凯利原则』设定总资金杠杆上限。</div>
+        </div>
+        <p class="coupling-warn"><strong>⚡ 错配警告：</strong>致命错配禁令：严禁上游用未扣滑点的日均中点价训练出高换手 Alpha 因子，下游却在没有换手惩罚与冲击成本模型的均值-方差优化器里满杠杆调仓（优化器会为了千分之一的纸面预期收益每天把全仓翻炒一遍，实盘三个月内被手续费与买卖价差抽干本金）！</p>
+        <div class="table-scroll">
+          <table class="fp-table">
+            <thead><tr><th>风险与组合度量引擎</th><th>底层数学假设与计算原理</th><th>是否满足次可加性（鼓励分散）</th><th>对肥尾与期权非线性风险敏感度</th><th>组合优化计算复杂度</th><th>硬核选型裁决场景</th></tr></thead>
+            <tbody><tr><td><strong>参数正态法 VaR</strong><br>(Variance-Covariance)</td><td>假设资产收益严格服从多元正态分布，直接用 VaR = −μ + z_α · √(wᵀΣw) 闭式计算</td><td>仅在椭圆正态分布特例下勉强成立；一旦资产含期权或信用违约偏态即失效</td><td>极差（彻底抹杀三阶负偏度与四阶肥尾，危机时严重低估爆仓额 3–5 倍）</td><td>极快（二阶锥/二次规划，毫秒级）</td><td>仅限无杠杆、纯大盘宽基线性股票组合的日内快速粗略监控，严禁用于衍生品或高杠杆风控</td></tr><tr><td><strong>历史模拟法 VaR</strong><br>(Historical VaR)</td><td>零分布形态假设，直接将当前权重代入过去 N 天真实历史涨跌幅排序取第 α 分位点</td><td><strong>不满足！</strong>（离散分位数非凸且违背次可加性，存在多个局部极小陷阱，无法稳定做组合优化）</td><td>差（仍只看分位门槛那一天，对跨过门槛后的尾部巨亏规模完全失明）</td><td>极难直接优化（非凸阶梯函数，属混合整数规划 NP-hard）</td><td>仅作兼容旧式合规报表的辅助参考，绝不可作为投资组合优化的目标函数或唯一风控闸门</td></tr><tr><td><strong>历史 / 高压情景 CVaR (ES)</strong><br>(Rockafellar-Uryasev)</td><td>非参数情景驱动，引入辅助变量 ζ 将最惨 (1−α) 尾部平均亏损转化为线性不等式组求解</td><td><strong>100% 严格满足</strong>（完全符合 Artzner 四公理，且是组合权重 w 的光滑凸函数）</td><td>优秀（尾部每一笔极端亏损的真实金额都按权重进入均值，叠加 2008/2020 高压期后极稳）</td><td>快（纯标准线性规划 LP，数千资产数千情景毫秒至秒级全局最优）</td><td><strong>现代量化私募、资管多策略组合优化与巴塞尔 FRTB 内部模型法的默认主力引擎</strong></td></tr><tr><td><strong>极值理论尾部 CVaR</strong><br>(EVT POT-GPD)</td><td>基于 Pickands-Balkema-de Haan 极值定理，用广义帕累托分布（GPD）参数化拟合超越高阈值的幂律重尾并解析积分求 ES</td><td>满足渐近一致性（专为超低概率幂律肥尾设计）</td><td>顶级（唯一能向样本外外推『过去三年未曾发生过的 99.9% 百年一遇极端崩盘』的方法）</td><td>中等（需极大似然估计形状参数 ξ 并验证阈值稳定性，适合总仓位杠杆风控）</td><td>期权卖方、高频做市商、加密货币高波动策略及全组合最高生存杠杆（防穿仓总闸门）终极核验工具</td></tr></tbody>
+          </table>
+        </div>
+        <div class="verdict-callout">
+          <strong>🔨 最终场景选型判决（拒绝和稀泥）：</strong>按资产非线性程度与置信深度直接拍板：<strong>日常多因子股票/期货组合优化与仓位分配，全面弃用一切 VaR，统一采用『当前窗口 CVaR + 历史股灾高压窗口 Stressed CVaR』双约束线性规划（Rockafellar-Uryasev 框架）</strong>；若策略涉及<strong>期权卖方、套息、网格加仓或需要评估 99.5% 以上极端生存底线以设定总账户杠杆</strong>，必须在历史 CVaR 之上再套一层 <strong>极值理论（POT-GPD）重尾外推锁与半凯利杠杆上限</strong>——凡在这两把锁下算出来可能击穿强平线的仓位，无论回测夏普有多高，一律一票否决砍仓！
+        </div>
+      </div>
+    </section>
+    
+      <section class="concept-checks-sec" id="checks_ch01">  <h3>🧠 章末反事实概念辨析（检验是否真正看穿边界）</h3>  <details class="cc-card" id="q01_cc1">  <summary class="cc-summary"><strong>反事实诊断思考题 1：</strong>一位量化新手回测了一个日频股票策略：年化算术期望超额收益 μ = 20%（0.20），年化波动率 σ = 40%（0.40）。他觉得这个策略每年稳赚 20%，于是跟券商融资上了 3 倍总杠杆（f = 3.0）。请用 Box 1.1 里的复利增长率公式 g(f) ≈ f·μ − 0.5 · f² · σ² 替他手算一下：上了 3 倍杠杆后，他的长期几何年化复利增长率变成了多少？最优满凯利杠杆 f* 和安全的半凯利杠杆分别是多少？</summary>  <div class="cc-answer">直接代入纸笔算式：已知 μ = 0.20，σ = 0.40（故方差 σ² = 0.40 × 0.40 = 0.16）。当他盲目上 f = 3.0 倍杠杆时：第一项算术期望被放大为 f·μ = 3 × 0.20 = +0.60（+60%）；但第二项波动率复利税按杠杆平方放大为 0.5 × f² × σ² = 0.5 × 9 × 0.16 = 0.72（−72%）！两项相抵，他的长期几何复利增长率 <strong>g(3) ≈ +0.60 − 0.72 = −0.12（即每年净亏损 12%！）</strong>——明明底层是一个每年能赚 20% 的好策略，仅仅因为杠杆加过了头，方差税就把全部利润吃干抹净并倒推他走向破产！再算理论极限满凯利杠杆：f* = μ ÷ σ² = 0.20 ÷ 0.16 = <strong>1.25 倍</strong>（此时最大几何增长率为 1.25×0.20 − 0.5×1.5625×0.16 = 0.25 − 0.125 = +12.5%），死亡归零红线为 2f* = 2.50 倍（3 倍杠杆已越过死亡线！）。考虑到实盘参数估计误差，职业半凯利安全仓位应控制在 0.5 × 1.25 = <strong>0.625（即六成二仓位，根本不该借钱加杠杆）</strong>。</div></details><details class="cc-card" id="q01_cc2">  <summary class="cc-summary"><strong>反事实诊断思考题 2：</strong>私募路演展示了一只另类信贷套利基金：过去 252 个交易日几乎天天微涨，算出来的日度夏普比率乘以 √252 后，年化夏普高达 4.2！但你检查它的日收益率序列后发现，因为底层资产每天按昨日价格平滑估值，相邻两天的日收益率存在高达 ρ = +0.50 的正自相关。请根据审计协议 II 中 Andrew Lo (2002) 的方差膨胀系数 (1 + ρ) ÷ (1 − ρ)，手算这只基金扣除平滑水分后的真实年化夏普大概只有多少？</summary>  <div class="cc-answer">当相邻日收益存在一阶正自相关 ρ = 0.50 时，252 天累计收益的真实年方差不再是 252·σ²，而是大约膨胀了 (1 + ρ) ÷ (1 − ρ) = (1 + 0.50) ÷ (1 − 0.50) = 1.50 ÷ 0.50 = <strong>3.0 倍</strong>！真实年化波动率是天真 √252 估计值的 √3 ≈ 1.732 倍。因此，把水分挤干后，该基金的真实年化夏普比率只有 4.2 ÷ 1.732 ≈ <strong>2.42</strong>（虚增了整整 73%！如果自相关达到 0.80，膨胀倍数更是高达 (1.8÷0.2)=9 倍，真实夏普直接缩水三分之二变成 1.4）。这就是为什么凡看到低流动性资产（私募股权、非标信贷、低频场外期权）汇报超高年化夏普时，第一件事就是查日/月收益的一阶自相关系数。</div></details><details class="cc-card" id="q01_cc3">  <summary class="cc-summary"><strong>反事实诊断思考题 3：</strong>在表 1.1 的 10 个交易日账本上，如果某风控经理为了图省事，决定把置信度从 80% 放宽到 70%（即看最惨 30% = 最惨 3 天的门槛与均值），请对照表 1.1 的数字手算一下：此时策略乙（[-30, -2, +3, +4, ...]）的 70% VaR 和 70% ES 分别是多少？两者依然谁能看穿炸弹、谁继续失明？</summary>  <div class="cc-answer">把策略乙 10 天的亏损额 L = −PnL 从大到小排前 3 名：第 1 惨 D1 亏损 <code>+30 万</code>，第 2 惨 D2 亏损 <code>+2 万</code>，第 3 惨 D3 盈亏为 +3 万（即亏损 <code>L_(3) = −3 万</code>，当天其实是净赚 3 万元）。① <strong>70% VaR（取第 3 惨门槛上的数字）</strong> = <strong>−3.0 万元</strong>（连一分钱亏损都看不见了，居然报告在 70% 门槛日还能净赚 3 万！）；② <strong>70% ES（取最惨 3 天的平均亏损）</strong> = <code>(30 + 2 + (−3)) ÷ 3 = 29 ÷ 3 ≈ +9.67 万元</code>！而同样算法下稳健策略甲前 3 惨亏损为 [+6, +4, +1] 万，70% VaR(甲) = +1.0 万，70% ES(甲) = (6+4+1)÷3 = +3.67 万。结果依旧铁板钉钉：70% VaR 继续把策略乙吹捧得毫无风险（−3 万 &lt; +1 万），而 70% ES（9.67 万 vs 3.67 万）依然死死咬住那颗 −30 万的尾部核弹不放！</div></details></section>
+      <section class="refs-sec" id="refs_ch01">  <h3>📚 一手权威文献与历史出处档案</h3>  <ol class="refs-list"><li><strong>Artzner P, Delbaen F, Eber JM, Heath D (1999). Coherent Measures of Risk. Mathematical Finance, 9(3):203-228.</strong> <span class="ref-id">[DOI: 10.1111/1467-9965.00068]</span> — <em>奠定现代金融风控基石的里程碑论文：提出一致性风险度量四公理，并严格证明分位数 VaR 违背次可加性公理</em></li><li><strong>Rockafellar RT, Uryasev S (2000). Optimization of Conditional Value-at-Risk. Journal of Risk, 2(3):21-41.</strong> <span class="ref-id">[DOI: 10.21314/JOR.2000.038]</span> — <em>证明条件在险价值（CVaR / ES）可通过引入辅助线性变量直接转化为凸线性规划问题，打通大规模投资组合优化计算瓶颈</em></li><li><strong>Kelly JL Jr (1956). A New Interpretation of Information Rate. The Bell System Technical Journal, 35(4):917-926.</strong> <span class="ref-id">[DOI: 10.1002/j.1538-7305.1956.tb03809.x]</span> — <em>从信息论对数增长率导出多期复利最优仓位（凯利公式），揭示过度杠杆引发几何增长率由正转负并必然破产的数学边界</em></li><li><strong>Lo AW (2002). The Statistics of Sharpe Ratios. Financial Analysts Journal, 58(4):36-52.</strong> <span class="ref-id">[DOI: 10.2469/faj.v58.n4.2453]</span> — <em>严格推导夏普比率的抽样分布标准误，并证明当收益序列存在正自相关时，直接乘以 √252 会严重虚增年化夏普比率</em></li><li><strong>Bailey DH, López de Prado M (2014). The Deflated Sharpe Ratio: Correcting for Selection Bias, Backtest Overfitting, and Non-Normality. The Journal of Portfolio Management, 40(5):94-107.</strong> <span class="ref-id">[DOI: 10.3905/jpm.2014.40.5.094]</span> — <em>解决量化回测多重参数尝试（数据窥探）与负偏肥尾导致的夏普幻觉，给出缩水夏普比率精确统计检验</em></li><li><strong>Basel Committee on Banking Supervision (2019). Minimum capital requirements for market risk (FRTB). Bank for International Settlements.</strong> <span class="ref-id">[BIS Standard: BCBS d457]</span> — <em>全球银行业交易账簿市场风险监管宪章：正式废除内部模型法中的 99% VaR，全面切换为 97.5% Expected Shortfall</em></li></ol></section>
+    </article>
+    
+    </main>
+  </div>
+
+  <!-- Question Notebook Drawer -->
+  <div class="q-drawer-backdrop hidden" id="qDrawerBackdrop">
+    <div class="q-drawer" role="dialog" aria-label="牛角尖追问本">
+      <div class="q-drawer-head">
+        <strong>📌 随书牛角尖追问清单（离线自动保存）</strong>
+        <button type="button" class="ctrl-btn" id="btnCloseDrawer">关闭 ✕</button>
+      </div>
+      <p style="margin:0;font-size:13px;color:var(--ink-secondary);">
+        读到任何让你觉得“凭什么这样设计？”或想看额外手算的地方，点段落旁 <code>📌 追问</code> 记录。导出 <code>questions_patch.md</code> 发给 AI，即可原地长出新的深潜专栏 Box。
+      </p>
+      <div class="q-form-box" id="qComposerBox">
+        <div style="font-family:var(--font-mono);font-size:11.5px;color:var(--accent);" id="qTargetLabel">当前锚点：全书通用追问</div>
+        <textarea class="q-textarea" id="qInputArea" placeholder="写下你钻牛角尖的具体疑问（例如：如果样本只有 2 个重复，这里的几何均值比率还稳健吗？）..."></textarea>
+        <div style="margin-top:8px;display:flex;gap:8px;">
+          <button type="button" class="ctrl-btn primary-ctrl" id="btnSaveQuestion">保存这条追问</button>
+          <button type="button" class="ctrl-btn" id="btnDownloadMd">⬇ 导出 questions_patch.md</button>
+        </div>
+      </div>
+      <div id="qSavedList"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var STORAGE_KEY = "fp_textbook_q_quant_risk_backtest_first_principles";
+      var BOOK_SLUG = "quant_risk_backtest_first_principles";
+      var BOOK_TITLE = "\u4ece\u8ba2\u5355\u7c3f\u590d\u6743\u5230\u5c3e\u90e8\u7206\u4ed3\uff1a\u91cf\u5316\u56de\u6d4b\u4e0e\u98ce\u9669\u5de5\u7a0b\u7b2c\u4e00\u6027\u539f\u7406";
+
+      // 1. Theme toggle
+      var btnTheme = document.getElementById("btnToggleTheme");
+      btnTheme.addEventListener("click", function () {
+        var root = document.documentElement;
+        var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        root.setAttribute("data-theme", next);
+        btnTheme.textContent = next === "dark" ? "☀️ 暖白档案纸" : "🌙 夜读墨色";
+      });
+
+      // 2. Reading mode toggle (Core Narrative vs Full Deep-Dive)
+      var btnMode = document.getElementById("btnToggleMode");
+      btnMode.addEventListener("click", function () {
+        var isCore = btnMode.getAttribute("data-mode") === "core";
+        var boxes = document.querySelectorAll("details.fp-box");
+        boxes.forEach(function (b) {
+          if (isCore) {
+            b.open = true;
+          } else {
+            b.open = b.getAttribute("data-box-tier") === "prereq";
+          }
+        });
+        if (isCore) {
+          btnMode.setAttribute("data-mode", "full");
+          btnMode.textContent = "📖 切换：精读主线模式";
+        } else {
+          btnMode.setAttribute("data-mode", "core");
+          btnMode.textContent = "🔍 切换：全展开牛角尖模式";
+        }
+      });
+
+      // 3. Multi-chapter switching
+      function activateChapter(chId) {
+        var articles = document.querySelectorAll("article.fp-chapter");
+        articles.forEach(function (art) {
+          if (art.getAttribute("data-chapter-id") === chId) {
+            art.classList.remove("hidden-chapter");
+            art.classList.add("active-chapter");
+          } else {
+            art.classList.add("hidden-chapter");
+            art.classList.remove("active-chapter");
+          }
+        });
+      }
+      document.querySelectorAll("[data-switch-ch]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          activateChapter(btn.getAttribute("data-switch-ch"));
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        });
+      });
+      document.querySelectorAll("[data-jump-ch]").forEach(function (link) {
+        link.addEventListener("click", function () {
+          activateChapter(link.getAttribute("data-jump-ch"));
+        });
+      });
+
+      // 4. Interactive 5-Stage Hand-Calculation Stepper
+      function highlightToyRows(ledgerId, rowIndicesStr) {
+        var tbl = document.querySelector('[data-toy-table="' + ledgerId + '"]');
+        if (!tbl) return;
+        var activeSet = {};
+        (rowIndicesStr || "").split(",").forEach(function (s) {
+          if (s.trim() !== "") activeSet[s.trim()] = true;
+        });
+        tbl.querySelectorAll("tbody tr").forEach(function (tr) {
+          var idx = tr.getAttribute("data-toy-row");
+          if (activeSet[idx]) tr.classList.add("hi-source-row");
+          else tr.classList.remove("hi-source-row");
+        });
+      }
+
+      function setLedgerStep(ledgerId, stepIdx) {
+        var cards = document.querySelectorAll('[data-ledger-card="' + ledgerId + '"]');
+        if (!cards.length) return;
+        var bounded = Math.max(0, Math.min(stepIdx, cards.length - 1));
+        cards.forEach(function (c, i) {
+          if (i === bounded) {
+            c.classList.remove("hidden-step");
+            highlightToyRows(ledgerId, c.getAttribute("data-hi-rows"));
+          } else {
+            c.classList.add("hidden-step");
+          }
+        });
+        document.querySelectorAll('.step-pill[data-ledger="' + ledgerId + '"]').forEach(function (p, i) {
+          if (i === bounded) p.classList.add("active");
+          else p.classList.remove("active");
+        });
+      }
+
+      document.querySelectorAll(".step-pill").forEach(function (pill) {
+        pill.addEventListener("click", function () {
+          setLedgerStep(pill.getAttribute("data-ledger"), parseInt(pill.getAttribute("data-step-idx"), 10));
+        });
+      });
+      document.querySelectorAll("[data-ledger-prev]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var lid = btn.getAttribute("data-ledger-prev");
+          var cur = document.querySelector('.step-pill.active[data-ledger="' + lid + '"]');
+          var idx = cur ? parseInt(cur.getAttribute("data-step-idx"), 10) : 0;
+          setLedgerStep(lid, idx - 1);
+        });
+      });
+      document.querySelectorAll("[data-ledger-next]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var lid = btn.getAttribute("data-ledger-next");
+          var cur = document.querySelector('.step-pill.active[data-ledger="' + lid + '"]');
+          var idx = cur ? parseInt(cur.getAttribute("data-step-idx"), 10) : 0;
+          setLedgerStep(lid, idx + 1);
+        });
+      });
+      document.querySelectorAll("[data-ledger-all]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var lid = btn.getAttribute("data-ledger-all");
+          document.querySelectorAll('[data-ledger-card="' + lid + '"]').forEach(function (c) {
+            c.classList.remove("hidden-step");
+          });
+        });
+      });
+      // Initialize step 0 highlights on load
+      document.querySelectorAll(".hand-calc-workbench").forEach(function (wb) {
+        setLedgerStep(wb.id, 0);
+      });
+
+      // 5. Your-Turn Masked Cell Self-Check
+      document.querySelectorAll(".yt-trigger-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var tid = btn.getAttribute("data-yt-target");
+          var card = document.getElementById("card_" + tid);
+          var inp = document.getElementById("in_" + tid);
+          if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+          if (inp) inp.focus();
+        });
+      });
+      document.querySelectorAll(".yt-check-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var tid = btn.getAttribute("data-yt-id");
+          var inp = document.getElementById("in_" + tid);
+          var fb = document.getElementById("fb_" + tid);
+          var der = document.getElementById("der_" + tid);
+          var valSpan = document.getElementById("val_" + tid);
+          var trigBtn = document.querySelector('[data-yt-target="' + tid + '"]');
+          if (!inp || !fb || !der) return;
+          var expectedRaw = (inp.getAttribute("data-ans") || "").trim();
+          var userRaw = (inp.value || "").trim();
+          var expNum = parseFloat(expectedRaw.replace(/[^0-9.\-]/g, ""));
+          var usrNum = parseFloat(userRaw.replace(/[^0-9.\-]/g, ""));
+          var isMatch = false;
+          if (!isNaN(expNum) && !isNaN(usrNum)) {
+            isMatch = Math.abs(expNum - usrNum) <= Math.max(0.06, Math.abs(expNum) * 0.015);
+          } else if (userRaw !== "") {
+            isMatch = userRaw.toLowerCase() === expectedRaw.toLowerCase();
+          }
+          if (userRaw === "") {
+            fb.textContent = "已直接展开标准手算过程（建议下次先在草稿纸试算）：";
+            fb.style.color = "var(--warn-ink)";
+          } else if (isMatch) {
+            fb.textContent = "✓ 手算完全正确！你已彻底算穿这一步！";
+            fb.style.color = "var(--ok-ink)";
+          } else {
+            fb.textContent = "✗ 与精确值 (" + expectedRaw + ") 有偏差，请对照下方分子分母算式：";
+            fb.style.color = "var(--bad-ink)";
+          }
+          der.classList.remove("hidden");
+          if (valSpan) valSpan.classList.remove("hidden");
+          if (trigBtn) trigBtn.classList.add("hidden");
+        });
+      });
+
+      // 6. Formula Symbol Hover & Click Mapping
+      document.querySelectorAll(".eq-sym[data-sym]").forEach(function (symEl) {
+        var symKey = symEl.getAttribute("data-sym");
+        function setHighlight(on) {
+          document.querySelectorAll('.eq-sym[data-sym="' + symKey + '"]').forEach(function (el) {
+            if (on) el.classList.add("sym-active");
+            else el.classList.remove("sym-active");
+          });
+          document.querySelectorAll('[data-sym-row="' + symKey + '"]').forEach(function (row) {
+            if (on) row.classList.add("sym-active");
+            else row.classList.remove("sym-active");
+          });
+        }
+        symEl.addEventListener("mouseenter", function () { setHighlight(true); });
+        symEl.addEventListener("mouseleave", function () { setHighlight(false); });
+        symEl.addEventListener("click", function () {
+          var targetRow = document.querySelector('[data-sym-row="' + symKey + '"]');
+          if (targetRow) targetRow.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+      });
+
+      // 7. LocalStorage Question Notebook & Markdown Patch Exporter
+      var currentAnchor = { ch: "ch01", sec: "general", block: "book", excerpt: "全书通用追问" };
+      var backdrop = document.getElementById("qDrawerBackdrop");
+      var qCountBadge = document.getElementById("qCountBadge");
+      var qTargetLabel = document.getElementById("qTargetLabel");
+      var qInputArea = document.getElementById("qInputArea");
+      var qSavedList = document.getElementById("qSavedList");
+
+      function loadQuestions() {
+        try {
+          var raw = localStorage.getItem(STORAGE_KEY);
+          return raw ? JSON.parse(raw) : [];
+        } catch (e) {
+          return [];
+        }
+      }
+      function saveQuestions(list) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        } catch (e) {}
+        renderQuestions();
+      }
+      function renderQuestions() {
+        var list = loadQuestions();
+        qCountBadge.textContent = String(list.length);
+        if (!list.length) {
+          qSavedList.innerHTML = '<p style="font-size:13px;color:var(--ink-muted);">暂无已记录的追问。在正文中点击任意段落旁的 <code>📌 追问</code> 即可锚定记录。</p>';
+          return;
+        }
+        var htmlParts = [];
+        list.forEach(function (item, idx) {
+          htmlParts.push(
+            '<div class="q-item-card">' +
+            '<div class="q-item-meta"><span>[' + item.ch + ' / ' + item.block + ']</span>' +
+            '<button type="button" data-del-q="' + idx + '" style="border:none;background:none;color:var(--bad-ink);cursor:pointer;font-size:11.5px;">删除</button></div>' +
+            '<div style="font-size:12px;color:var(--ink-muted);margin-bottom:4px;">原文锚点：“' + item.excerpt.replace(/</g, "&lt;") + '”</div>' +
+            '<div style="font-weight:600;">❓ ' + item.question.replace(/</g, "&lt;") + '</div>' +
+            '</div>'
+          );
+        });
+        qSavedList.innerHTML = htmlParts.join("");
+        qSavedList.querySelectorAll("[data-del-q]").forEach(function (delBtn) {
+          delBtn.addEventListener("click", function () {
+            var i = parseInt(delBtn.getAttribute("data-del-q"), 10);
+            var cur = loadQuestions();
+            cur.splice(i, 1);
+            saveQuestions(cur);
+          });
+        });
+      }
+
+      function openDrawerWithAnchor(anchor) {
+        currentAnchor = anchor;
+        qTargetLabel.textContent = "当前锚点：[" + anchor.ch + " · " + anchor.block + "] " + anchor.excerpt;
+        backdrop.classList.remove("hidden");
+        qInputArea.focus();
+      }
+
+      document.getElementById("btnOpenDrawer").addEventListener("click", function () {
+        openDrawerWithAnchor({ ch: "ch01", sec: "general", block: "book", excerpt: "全书通用追问" });
+      });
+      document.getElementById("btnCloseDrawer").addEventListener("click", function () {
+        backdrop.classList.add("hidden");
+      });
+      document.querySelectorAll(".pin-q-btn").forEach(function (btn) {
+        btn.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          openDrawerWithAnchor({
+            ch: btn.getAttribute("data-ch") || "ch01",
+            sec: btn.getAttribute("data-sec") || "",
+            block: btn.getAttribute("data-block") || "",
+            excerpt: btn.getAttribute("data-excerpt") || ""
+          });
+        });
+      });
+
+      document.getElementById("btnSaveQuestion").addEventListener("click", function () {
+        var qText = (qInputArea.value || "").trim();
+        if (!qText) return;
+        var list = loadQuestions();
+        list.push({
+          ch: currentAnchor.ch,
+          sec: currentAnchor.sec,
+          block: currentAnchor.block,
+          excerpt: currentAnchor.excerpt,
+          question: qText,
+          created_at: new Date().toISOString()
+        });
+        qInputArea.value = "";
+        saveQuestions(list);
+      });
+
+      document.getElementById("btnDownloadMd").addEventListener("click", function () {
+        var list = loadQuestions();
+        var lines = [
+          "# 读者牛角尖追问补丁单 (Questions Patch)",
+          "",
+          "- Book Slug: `" + BOOK_SLUG + "`",
+          "- Book Title: " + BOOK_TITLE,
+          ""
+        ];
+        list.forEach(function (it, i) {
+          lines.push("## Question " + (i + 1));
+          lines.push("- Chapter ID: `" + it.ch + "`");
+          lines.push("- Section ID: `" + it.sec + "`");
+          lines.push("- Block ID: `" + it.block + "`");
+          lines.push("- Context Excerpt: " + it.excerpt);
+          lines.push("- Reader Question: " + it.question);
+          lines.push("");
+        });
+        var blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "questions_patch_" + BOOK_SLUG + ".md";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      });
+
+      renderQuestions();
+    })();
+  </script>
+</body>
+</html>

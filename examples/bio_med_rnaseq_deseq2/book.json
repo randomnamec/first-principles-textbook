@@ -1,0 +1,47 @@
+{
+  "slug": "rnaseq_deseq2_first_principles",
+  "title": "从试管 mRNA 到火山图：转录组差异表达第一性原理",
+  "subtitle": "逆向拆解 nf-core/rnaseq 湿实验失真、DESeq2 玩具矩阵手算、跨学科收缩同构与静默翻车边界",
+  "edition": "First-Principles Textbook · Bio-Med × Math Edition v1.0",
+  "lens": "bio-med",
+  "accent": "cobalt",
+  "target_audience": "绝对零基础直达领域专家（术语零欠账 + 五步玩具数据手算 + 五大钻牛角尖审计）",
+  "project_anchor": "逆向目标：从零基础物理化学与小学算术出发，彻底算穿 nf-core/rnaseq（Salmon → tximport → DESeq2 → 火山图）每一步的分子机制、公式来历、参数阈值与静默假阳性陷阱",
+  "syllabus_nodes": [
+    {
+      "chapter_id": "ch01",
+      "order": 1,
+      "layer": "Chapter 01 · 核心样板（已编译）",
+      "title": "计数的幻觉：湿实验抽样失真、DESeq2 中位数比率手算与火山图法医解剖",
+      "status": "published",
+      "unlocks_question": "解开 Oligo-dT 建库偏差、TPM 跨样本翻车、几何均值比率全手算与全局转录放大静默假阳性"
+    },
+    {
+      "chapter_id": "ch02",
+      "order": 2,
+      "layer": "Chapter 02 · 上游逆向（规划）",
+      "title": "序列碎片拼图：FASTQ Phred 质量、k-mer 伪比对与 Salmon EM 多重映射分配手算",
+      "status": "planned",
+      "unlocks_question": "解开测序荧光信号转碱基错误率，以及一条读段同时匹配两个同源基因时如何用期望最大化分账"
+    },
+    {
+      "chapter_id": "ch03",
+      "order": 3,
+      "layer": "Chapter 03 · 统计引擎（规划）",
+      "title": "广义线性模型与检验裁决：负二项对数连接函数、Wald 检验与似然比检验手算",
+      "status": "planned",
+      "unlocks_question": "解开多因素实验设计矩阵 Xβ 如何剥离批次混杂，以及 p 值与 BH-FDR 阶梯校正的精确算术"
+    },
+    {
+      "chapter_id": "ch04",
+      "order": 4,
+      "layer": "Chapter 04 · 下游通路（规划）",
+      "title": "从基因清单到生物学故事：超几何富集陷阱与 GSEA 随机游走积分手算",
+      "status": "planned",
+      "unlocks_question": "解开硬切阈值做 GO/KEGG 富集的脆弱性，以及 GSEA 富集得分峰值与置换零分布怎么一步步累加"
+    }
+  ],
+  "chapter_files": [
+    "chapters/ch01.json"
+  ]
+}

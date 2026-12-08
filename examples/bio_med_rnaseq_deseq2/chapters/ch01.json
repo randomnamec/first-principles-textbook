@@ -1,0 +1,692 @@
+{
+  "chapter_id": "ch01",
+  "chapter_no": 1,
+  "title": "计数的幻觉：为什么测序读数不能直接相除，以及 DESeq2 如何用几何均值与收缩模型救场",
+  "subtitle": "从 Oligo-dT 磁珠高盐氢键捕获、闭合成分数据陷阱，到 5×3 玩具矩阵全手算与火山图法医鉴伪",
+  "reading_minutes": 40,
+  "opening_puzzle": {
+    "hook_title": "开篇悬念：一个把全课题组骗进死胡同的『五倍暴跌管家基因』",
+    "narrative": "设想你用 AI 跑通了一套标准的转录组分析管线（例如 nf-core/rnaseq）：给肿瘤细胞加了一种靶向药，24 小时后提取 RNA 测序。拿到基因计数矩阵后，你按照最朴素的直觉——先把每个样本里的基因读数除以该样本的总读数换算成百分比（或乘以一百万做成 CPM），再用加药组除以对照组。屏幕上跳出一个惊人的结果：维持细胞基本呼吸和骨架的 3000 个管家基因，在加药组里齐刷刷『暴跌了将近 5 倍』！你兴冲冲地准备去验证药物引发了全局代谢瘫痪，湿实验同事却用定量校准实验浇下一盆冷水：那 3000 个管家基因在每个活细胞里的真实分子数连 1% 都没少，仅仅是因为药物刺激了 2 个热休克应激蛋白基因疯狂转录了二十几倍，把测序芯片的固定配额抢光了。为什么肉眼看着铁证如山的相对比例会给出彻底颠倒黑白的结论？湿实验试管里的磁珠和酶究竟对真实分子做了什么手脚？DESeq2 又是靠哪几步初中算术把被绑架的标尺抢救回来的？",
+    "core_questions": [
+      "从活细胞破裂到测序矩阵生成，Oligo-dT 磁珠、逆转录酶、PCR 指数扩增与测序芯片固定簇容量各自引入了哪一层物理失真？",
+      "为什么『除以样本总读数』甚至『校正了基因长度的 TPM』在跨样本差异检验中都会掉进成分数据闭合陷阱（Compositional Bias）？",
+      "不用计算器、只靠纸和笔，如何一步一表手算完 DESeq2 的跨样本几何均值伪参考、中位数尺寸因子以及含零基因的归一化计数？",
+      "为什么生物重复样本的计数方差一定大于均值（负二项过离散），以及经验贝叶斯收缩（apeglm）为什么和量化金融里的协方差收缩是同一把数学武器？",
+      "面对一张差异表达火山图，如何用肉眼在 10 秒内揪出『未做收缩』『归一化失灵』或『伪重复假阳性』留下的法医痕迹？"
+    ]
+  },
+  "primary_sources": [
+    {
+      "citation": "Anders S, Huber W (2010). Differential expression analysis for sequence count data. Genome Biology, 11(10):R106.",
+      "identifier": "PMID: 20979621 / DOI: 10.1186/gb-2010-11-10-r106",
+      "role": "首次提出抗极端污染的中位数比率（Median-of-Ratios）尺寸因子估计器与负二项方差框架"
+    },
+    {
+      "citation": "Love MI, Huber W, Anders S (2014). Moderated estimation of fold change and dispersion for RNA-seq data with DESeq2. Genome Biology, 15(12):550.",
+      "identifier": "PMID: 25516281 / DOI: 10.1186/s13059-014-0550-8",
+      "role": "确立 DESeq2 经验贝叶斯离散度收缩与对数倍数变化（LFC）后验收缩框架"
+    },
+    {
+      "citation": "Soneson C, Love MI, Robinson MD (2015). Differential analyses for RNA-seq: transcript-level estimates improve gene-level inferences. F1000Research, 4:1521.",
+      "identifier": "PMID: 26925227 / DOI: 10.12688/f1000research.7563.1",
+      "role": "nf-core/rnaseq 核心桥接组件 tximport 原始论文，阐明为何不可直接对 TPM 做检验而需保留原始计数与有效长度偏移"
+    },
+    {
+      "citation": "Zhu A, Ibrahim JG, Love MI (2019). Heavy-tailed prior distributions for sequence count data: removing the noise and preserving large differences. Bioinformatics, 35(12):2084-2092.",
+      "identifier": "PMID: 30335031 / DOI: 10.1093/bioinformatics/bty895",
+      "role": "提出柯西重尾先验收缩算法 apeglm，解决旧版正态先验过度压缩真实大差异基因的缺陷"
+    },
+    {
+      "citation": "Lovén J, Orlando DA, Sigova AA, et al., Young RA (2012). Revisiting global gene expression analysis. Cell, 151(3):476-482.",
+      "identifier": "PMID: 23101621 / DOI: 10.1016/j.cell.2012.10.012",
+      "role": "揭示当 c-Myc 引发全基因组普遍转录放大时，一切无外源 Spike-in 的内源归一化都会静默反转生物学真相"
+    },
+    {
+      "citation": "Li Y, Ge X, Peng F, Li W, Li JJ (2022). Exaggerated false positives by popular differential expression methods when analyzing human population samples. Genome Biology, 23:79.",
+      "identifier": "PMID: 35292087 / DOI: 10.1186/s13059-022-02648-4",
+      "role": "证明在大样本人类队列（每组样本量大）下负二项参数假设偏离会导致假阳性膨胀，确立大队列切换 Wilcoxon 秩和检验的边界"
+    }
+  ],
+  "sections": [
+    {
+      "section_id": "ch01_s1",
+      "number": "1.1",
+      "title": "从活细胞到计数表：试管里的三次物理化学抽样与『固定选票悖论』",
+      "epigraph_question": "为什么计算机里读到的整数矩阵不是细胞内分子的真实人口普查，而是一场固定名额的抽签？",
+      "paragraphs": [
+        {
+          "pid": "ch01_s1_p1",
+          "html": "要看懂生信代码里的任何一行统计公式，第一步必须先把视线从电脑屏幕移回实验台上的塑料离心管。在真核细胞（比如人类组织细胞或小鼠细胞）内部，细胞核里的 DNA 是轻易不动用的全套母本档案；每当细胞需要制造某种蛋白质去执行功能时，RNA 聚合酶就会以那一段基因的 DNA 为模板，按照碱基互补规则合成出一条单链核糖核酸分子，即 <strong>信使 RNA（mRNA）</strong>。某一个时刻细胞里某个基因的 mRNA 分子拷贝数越多，通常意味着细胞正在越积极地生产该基因对应的功能产物。然而，当我们用裂解液打破几百万个细胞的细胞膜时，涌进溶液里的却是一个极其悬殊的混合物：真正携带蛋白质编码指令的 mRNA 只占细胞总 RNA 质量的 <strong>1% 到 5%</strong>，其余超过 <strong>85% 到 90%</strong> 全是组装核糖体机器结构用的核糖体 RNA（rRNA）。如果直接把这锅原始汤送去测序，九成以上的经费都会浪费在反复测定千篇一律的核糖体结构序列上。",
+          "margin_notes": [
+            {
+              "term": "mRNA & Poly(A) Tail（信使 RNA 与多聚腺苷酸尾）",
+              "etymology": "messenger（传递口信者）+ poly-（多聚）+ Adenine（腺嘌呤碱基 A）",
+              "entity": "成熟真核编码 RNA 分子在 3' 末端由多聚腺苷酸聚合酶共价接上的 50–250 个连续 A 碱基长链",
+              "plain_anchor": "就像给真正需要派发出去施工的图纸末端统一缝上一段长长的尼龙魔术贴毛面，方便磁珠钩子从核糖体废纸堆里一把将它们单独钩出来。"
+            }
+          ]
+        },
+        {
+          "pid": "ch01_s1_p2",
+          "html": "为了把这 1%–5% 的编码信使单独捞出来，标准建库流程（如 Illumina TruSeq 试剂盒）利用了成熟真核 mRNA 独有的物理标记——它们在 3&apos; 末端都拖着一条由一两百个腺嘌呤（A）组成的 <strong>Poly(A) 尾巴</strong>，而核糖体 rRNA 没有这条尾巴。实验员往裂解纯化后的总 RNA 溶液里投加表面共价连接了 25 个脱氧胸苷酸单链（<code>dT₂₅</code>）的超顺磁氧化铁微球，也就是 <strong>Oligo-dT 磁珠</strong>。这里藏着一个极易被忽略的物理化学细节：RNA 骨架与磁珠上的 DNA 探针骨架每间隔一个糖环就带一个负电荷的磷酸基团（<code>PO₄⁻</code>），两条同带负电的链在纯水里会因库仑同性静电排斥而根本靠不拢！因此，结合缓冲液里必须加入高浓度的单价阳离子盐（通常是 <code>0.5 M LiCl</code> 或 <code>NaCl</code>）：密集的锂离子或钠离子包裹在磷酸骨架周围形成电中和屏蔽层，消除静电排斥后，磁珠上的 <code>TTTT...</code> 才能与 mRNA 尾部的 <code>AAAA...</code> 精准形成双氢键碱基配对，被管壁外的磁铁吸住留存，而未挂钩的核糖体 rRNA 则随废液被彻底洗脱。",
+          "margin_notes": [
+            {
+              "term": "Oligo-dT Magnetic Beads（寡聚脱氧胸苷磁珠）",
+              "etymology": "希腊语 oligos（少量的、短链的，通常 18–30 个核苷酸）+ deoxythymidine（脱氧胸苷 T）",
+              "entity": "直径约 1 微米的氧化铁磁性微球，表面密布单链 TTTT... 寡核苷酸探针",
+              "plain_anchor": "利用 A 与 T 天然形成两根氢键的化学锁扣，在高盐屏蔽负电排斥的条件下，专门钩取带 AAAA 尾巴分子的磁性钓鱼钩。"
+            }
+          ]
+        },
+        {
+          "pid": "ch01_s1_p3",
+          "html": "紧接着，被捞出的长链 mRNA 还要经历两道剧烈改变数字比例的工序。第一道是<strong>打断与逆转录</strong>：测序仪单次只能读 150 个碱基左右，因此需在约 94℃ 高温和二价镁离子（<code>Mg²⁺</code>）催化磷酸二酯键水解的条件下把长链随机折断成 200–300 bp 的小碎片，再用逆转录酶把它翻写成化学性质更稳定的双链 <strong>互补 DNA（cDNA）</strong>。要命的地方就在这里：一条长达 6000 个碱基的基因（如巨大的细胞外基质基因）被打断后会碎成 20 段小碎片，而一条只有 600 个碱基的短基因只碎成 2 段——哪怕这两个基因在细胞里同样都只有 1 个分子，长基因在碎片池里被抽中的概率天然就是短基因的 10 倍！第二道工序是 <strong>PCR 聚合酶链式扩增</strong>：为了达到上机检测浓度，碎片两端接上通用接头后要经历 10 到 15 轮指数翻倍（理论放大 <code>2¹² = 4096</code> 倍），但 GC 碱基含量过高（三氢键更难热解链）或过低的片段每轮复制效率略低，几轮滚雪球下来就会形成不可忽视的序列扩增倍率差异。",
+          "margin_notes": [
+            {
+              "term": "Reverse Transcription & cDNA（逆转录与互补 DNA）",
+              "etymology": "reverse（逆向反转中心法则流向）+ complementary DNA（与 RNA 模板互补配对的 DNA）",
+              "entity": "由逆转录酶以单链 RNA 为模板合成出的双链脱氧核糖核酸片段",
+              "plain_anchor": "单链 RNA 像极易受潮腐烂的热敏纸小票，测序仪没法直接长久保存和扩增它，必须先用逆转录酶拓印成结实耐热的硬卡纸（cDNA）。"
+            }
+          ]
+        },
+        {
+          "pid": "ch01_s1_p4",
+          "html": "然而，真正制造出开篇那个『3000 个管家基因假暴跌』惨案的终极元凶，是上机测序那一刻的<strong>固定配额无放回/定额抽样</strong>。一张测序芯片流道（Flowcell Lane）表面能长出的纳米荧光簇总数是有物理上限的；当我们把样本 A 和样本 B 混池上机，假设样本 A 分到了 2000 万条总读段（Library Size），样本 B 分到了 3000 万条总读段，这个总数仅仅取决于实验员上机前往管子里吸取了多少纳克文库液体，跟原细胞里总共有多少个 RNA 分子毫无关系！这就把整张计数矩阵锁死成了统计学上最阴险的 <strong>闭合成分数据（Compositional Data）</strong>：每个样本所有基因分到的读段份额加起来被迫等于 100%。一旦处理组细胞里哪怕只有一两个高表达基因（比如病毒复制基因、血红蛋白基因或药物诱导的热休克基因）发生数十倍暴增，它就会独自吞掉该样本一半以上的测序配额；剩下的数千个原本丝毫未变的基因，分到的相对份额自然齐刷刷缩水。",
+          "margin_notes": [
+            {
+              "term": "Compositional Data（闭合成分数据）",
+              "etymology": "拉丁语 componere（把各部分拼合为一个定额整体）",
+              "entity": "各分量非负且总和被实验仪器或定义强制锁定为常数的向量（失去绝对总量自由度）",
+              "plain_anchor": "就像一个固定只有 100 个座位的候车室：突然涌进 80 个旅游团乘客占满座位，原本每天固定来坐车的 10 个本地通勤客就被迫挤出去了——看座位占比本地客骤降，其实本地客人数一个没少。"
+            }
+          ]
+        }
+      ],
+      "svg_figure": {
+        "fig_id": "fig_ch01_s1",
+        "title": "图 1.1 · 从活细胞绝对分子池到闭合成分幻觉的三级物理抽样漏斗",
+        "caption": "左侧为对照细胞 A 与加药细胞 B 的真实分子绝对数：G1–G3 丝毫未变，唯有 G4 在细胞 B 中真实暴增 27 倍。经过中间的 Oligo-dT 高盐捕获、PCR 扩增与测序芯片固定配额抽样后，右侧上方若按样本总读数百分比（或 CPM/TPM）归一化，G4 膨胀的分母会将 G1–G3 挤压成『假性暴跌近 5 倍』；右侧下方 DESeq2 利用比率中位数抵抗单个极端值污染，完整还原出生物学真相。",
+        "svg": "<svg role=\"img\" viewBox=\"0 0 840 310\" xmlns=\"http://www.w3.org/2000/svg\">\n  <defs>\n    <marker id=\"arr-ch01-f1\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\">\n      <path d=\"M 0 1 L 10 5 L 0 9 z\" fill=\"#1D4ED8\"/>\n    </marker>\n  </defs>\n  <rect width=\"840\" height=\"310\" fill=\"#FAF8F3\"/>\n  <rect x=\"16\" y=\"16\" width=\"248\" height=\"278\" rx=\"4\" fill=\"#FFFFFF\" stroke=\"#C8C1B4\" stroke-width=\"1.5\"/>\n  <text x=\"28\" y=\"40\" font-family=\"PingFang SC, sans-serif\" font-size=\"13\" font-weight=\"700\" fill=\"#18181B\">① 活细胞真实分子池 (绝对数量)</text>\n  <rect x=\"28\" y=\"54\" width=\"224\" height=\"104\" rx=\"3\" fill=\"#F0FDF4\" stroke=\"#166534\"/>\n  <text x=\"38\" y=\"73\" font-family=\"PingFang SC, sans-serif\" font-size=\"12\" font-weight=\"700\" fill=\"#166534\">对照细胞 A (总计 7000 个分子)</text>\n  <text x=\"38\" y=\"94\" font-family=\"JetBrains Mono, monospace\" font-size=\"11.5\" fill=\"#18181B\">G1: 1000   G2: 2000   G3: 3000</text>\n  <text x=\"38\" y=\"114\" font-family=\"JetBrains Mono, monospace\" font-size=\"11.5\" fill=\"#1D4ED8\">G4: 1000 (常态基线)</text>\n  <text x=\"38\" y=\"138\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" fill=\"#3F3F46\">G1 真实绝对数 = 1000 拷贝/细胞</text>\n\n  <rect x=\"28\" y=\"172\" width=\"224\" height=\"108\" rx=\"3\" fill=\"#FFF7ED\" stroke=\"#9A3412\"/>\n  <text x=\"38\" y=\"191\" font-family=\"PingFang SC, sans-serif\" font-size=\"12\" font-weight=\"700\" fill=\"#9A3412\">处理细胞 B (总计 33500 个分子)</text>\n  <text x=\"38\" y=\"212\" font-family=\"JetBrains Mono, monospace\" font-size=\"11.5\" fill=\"#18181B\">G1: 1000   G2: 2000   G3: 3000</text>\n  <text x=\"38\" y=\"232\" font-family=\"JetBrains Mono, monospace\" font-size=\"11.5\" font-weight=\"700\" fill=\"#B91C1C\">G4: 27000 (单基因暴增 27 倍!)</text>\n  <text x=\"38\" y=\"254\" font-family=\"JetBrains Mono, monospace\" font-size=\"11\" fill=\"#3F3F46\">G5: 500 (低丰度新激活)</text>\n  <text x=\"38\" y=\"271\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" font-weight=\"700\" fill=\"#166534\">注意：G1–G3 真实分子数丝毫未变！</text>\n\n  <line x1=\"268\" y1=\"155\" x2=\"306\" y2=\"155\" stroke=\"#1D4ED8\" stroke-width=\"2\" marker-end=\"url(#arr-ch01-f1)\"/>\n\n  <rect x=\"312\" y=\"16\" width=\"224\" height=\"278\" rx=\"4\" fill=\"#FFFFFF\" stroke=\"#C8C1B4\" stroke-width=\"1.5\"/>\n  <text x=\"324\" y=\"40\" font-family=\"PingFang SC, sans-serif\" font-size=\"13\" font-weight=\"700\" fill=\"#18181B\">② 湿实验建库与固定容量芯片</text>\n  <rect x=\"326\" y=\"58\" width=\"196\" height=\"58\" rx=\"3\" fill=\"#F2EFE8\" stroke=\"#94A3B8\"/>\n  <text x=\"336\" y=\"78\" font-family=\"PingFang SC, sans-serif\" font-size=\"11.5\" font-weight=\"700\" fill=\"#18181B\">Oligo-dT 磁珠高盐氢键捕获</text>\n  <text x=\"336\" y=\"98\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" fill=\"#3F3F46\">dT₂₅ 仅钩住 3&apos; poly(A) 尾巴 + 逆转录</text>\n\n  <rect x=\"326\" y=\"128\" width=\"196\" height=\"58\" rx=\"3\" fill=\"#F2EFE8\" stroke=\"#94A3B8\"/>\n  <text x=\"336\" y=\"148\" font-family=\"PingFang SC, sans-serif\" font-size=\"11.5\" font-weight=\"700\" fill=\"#18181B\">PCR 指数扩增 (2ⁿ 偏好失真)</text>\n  <text x=\"336\" y=\"168\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" fill=\"#3F3F46\">高 GC / 长片段扩增效率不等</text>\n\n  <rect x=\"326\" y=\"198\" width=\"196\" height=\"80\" rx=\"3\" fill=\"#EFF6FF\" stroke=\"#1D4ED8\"/>\n  <text x=\"336\" y=\"218\" font-family=\"PingFang SC, sans-serif\" font-size=\"11.5\" font-weight=\"700\" fill=\"#1D4ED8\">测序芯片固定簇配额抽样</text>\n  <text x=\"336\" y=\"238\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" fill=\"#18181B\">好比每管只发固定张数的“选票”：</text>\n  <text x=\"336\" y=\"256\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" fill=\"#B91C1C\">G4 抢走 80.6% 选票 → 挤占其余基因</text>\n\n  <line x1=\"540\" y1=\"155\" x2=\"578\" y2=\"155\" stroke=\"#1D4ED8\" stroke-width=\"2\" marker-end=\"url(#arr-ch01-f1)\"/>\n\n  <rect x=\"584\" y=\"16\" width=\"240\" height=\"278\" rx=\"4\" fill=\"#FFFFFF\" stroke=\"#C8C1B4\" stroke-width=\"1.5\"/>\n  <text x=\"596\" y=\"40\" font-family=\"PingFang SC, sans-serif\" font-size=\"13\" font-weight=\"700\" fill=\"#18181B\">③ 闭合成分幻觉 vs 稳健校正</text>\n  <rect x=\"596\" y=\"56\" width=\"216\" height=\"104\" rx=\"3\" fill=\"#FEF2F2\" stroke=\"#991B1B\"/>\n  <text x=\"606\" y=\"76\" font-family=\"PingFang SC, sans-serif\" font-size=\"11.5\" font-weight=\"700\" fill=\"#991B1B\">✗ 按总读数百分比 / CPM 归一化</text>\n  <text x=\"606\" y=\"98\" font-family=\"JetBrains Mono, monospace\" font-size=\"11\" fill=\"#18181B\">A 中 G1 占比 = 10/70  = 14.29%</text>\n  <text x=\"606\" y=\"116\" font-family=\"JetBrains Mono, monospace\" font-size=\"11\" fill=\"#18181B\">B 中 G1 占比 = 10/335 =  2.99%</text>\n  <text x=\"606\" y=\"140\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" font-weight=\"700\" fill=\"#991B1B\">错判 G1–G3 全部“暴跌近 5 倍”！</text>\n\n  <rect x=\"596\" y=\"174\" width=\"216\" height=\"106\" rx=\"3\" fill=\"#F0FDF4\" stroke=\"#166534\"/>\n  <text x=\"606\" y=\"194\" font-family=\"PingFang SC, sans-serif\" font-size=\"11.5\" font-weight=\"700\" fill=\"#166534\">✓ DESeq2 中位数比率法</text>\n  <text x=\"606\" y=\"216\" font-family=\"JetBrains Mono, monospace\" font-size=\"11\" fill=\"#18181B\">比率排序 [0.50, 0.50, 0.50, 4.50]</text>\n  <text x=\"606\" y=\"236\" font-family=\"JetBrains Mono, monospace\" font-size=\"11\" fill=\"#18181B\">中位数 s_A = 0.50, s_B = 0.50</text>\n  <text x=\"606\" y=\"260\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" font-weight=\"700\" fill=\"#166534\">精准还原 G1–G3 零变化，G4 涨 27 倍</text>\n</svg>"
+      },
+      "boxes": [
+        {
+          "box_id": "box_ch01_prereq_log_geom",
+          "kind": "prerequisite",
+          "label": "Box 1.1 · 基石补丁（绝对零基础数学扫盲）",
+          "title": "为什么要取以 2 为底的对数（log₂）与几何均值？——把『翻倍与折半的不对称尺子』掰直",
+          "default_open": true,
+          "paragraphs": [
+            "如果你已经把高中数学里的对数和几何平均忘光了，只需要记住一句话：log₂(X) 问的仅仅是『从 1 出发，乘以几次 2 才能变成 X』。乘 1 次 2 变成 2，所以 log₂(2) = +1；乘 3 次 2 变成 8（2×2×2=8），所以 log₂(8) = +3；完全没变（乘 0 次 2 还是 1），所以 log₂(1) = 0；反过来除以 1 次 2 变成 0.5（折半），所以 log₂(0.5) = −1。",
+            "为什么生信火山图和量化金融收益率都非要把原始倍数换成对数不可？因为在普通算术尺子上，『涨 2 倍』是从 1 变到 2（距离是 +1），而程度完全对等的『跌一半』却是从 1 挤到 0.5（距离只有 −0.5），哪怕跌一万倍也只能挤在 0 到 1 这短短一截里！一旦取了 log₂，涨 2 倍变成 +1，跌一半变成 −1，涨 8 倍是 +3，跌到八分之一是 −3——正负两边终于以 0 为中心完全对称了。",
+            "再看几何均值：平时算三个数（比如 10、10、80）的算术平均是 (10 + 10 + 80) ÷ 3 = 33.33，一个大数 80 就把平均数拉偏了；而几何均值是把三个数连乘起来再开三次方根：(10 × 10 × 80) 开立方 = 8000 开立方 = 20（因为 20 × 20 × 20 = 8000）。如果你对 10、10、80 先取对数，求完普通平均再还原回来，得到的结果分毫不差正是 20！换言之，几何均值就是在『对称的倍数刻度尺』上的真正中心点——这与投资学里衡量多年复利回报必须用几何平均收益率 (1+r₁)(1+r₂)... 开 n 次方而绝不能用算术平均，在数学上是同一个定理。"
+          ],
+          "citations": [],
+          "code_snippet": "",
+          "code_annotations": []
+        },
+        {
+          "box_id": "box_ch01_hist_aitchison",
+          "kind": "history",
+          "label": "Box 1.2 · 历史现场（机制发现史）",
+          "title": "从苏格兰地质岩芯到早期 RNA-seq 假阳性危机：人类是怎么识破『总和分母陷阱』的？",
+          "default_open": false,
+          "paragraphs": [
+            "『不能直接拿总和当分母』并不是生物信息学家拍脑袋想出来的，它最早是一场发生在地质化学界的统计风暴。20 世纪中叶，地质学家化验岩石标本中二氧化硅、氧化铝、氧化铁等成分的质量百分比（加总恒为 100%）时，惊奇地发现不同矿物质之间总是呈现出强烈的负相关，写出了大批关于矿物互斥成因的论文。直到 1986 年，苏格兰统计学家 John Aitchison 出版专著严格证明：只要把一组互不相干的独立随机数除以它们的总和压进 100% 封闭空间，原本零相关的变量之间就会凭空产生显著的虚假负相关；唯一的破局之道是跳出百分比空间，改用各分量之间的『对数比率（Log-Ratio）』作为统计不变量。",
+            "24 年后的 2008–2010 年，二代高通量 RNA 测序刚取代基因芯片登场，最初的研究者几乎全盘照搬了直觉式的 RPKM（每百万总读段每千碱基片段数）做跨样本比较。2010 年初，Bullard 等人在 BMC Bioinformatics 发表了著名的基准对比实验（拿人脑与通用参考 RNA 标准品做已知真值掺入测试），当场抓获了惨烈现场：人脑中少数极高表达的组织特异基因占据了巨量读段，导致常规总读数归一化在无差异的对照基因上制造了灾难性的假阳性。",
+            "几乎在同一时间窗口（2010 年春至秋），澳大利亚的 Mark Robinson 与 Alicia Oshlack 提出了截断均值 M 值法（TMM，用于 edgeR），德国欧洲分子生物学实验室（EMBL）的 Simon Anders 与 Wolfgang Huber 则独立提出了基于几何均值伪参考的『中位数比率法』（用于 DESeq）。两派方法虽然代数写法不同，底层灵魂却完全收敛到了 Aitchison 的洞见：绝不用样本总读数做分母，而是让绝大多数未发生变化的基因充当彼此校准的几何比率锚点。"
+          ],
+          "citations": [
+            "Aitchison J (1986). The Statistical Analysis of Compositional Data. Monographs on Statistics and Applied Probability, Chapman & Hall. ISBN: 978-0412280603.",
+            "Bullard JH, Purdom E, Hansen KD, Dudoit S (2010). Evaluation of statistical methods for normalization and differential expression in mRNA-Seq experiments. BMC Bioinformatics, 11:94. PMID: 20167110.",
+            "Robinson MD, Oshlack A (2010). A scaling normalization method for differential expression analysis of RNA-seq data. Genome Biology, 11(3):R25. PMID: 20196867."
+          ],
+          "code_snippet": "",
+          "code_annotations": []
+        }
+      ]
+    },
+    {
+      "section_id": "ch01_s2",
+      "number": "1.2",
+      "title": "穿透噪声与小样本幻觉：负二项过离散与经验贝叶斯收缩的物理本质",
+      "epigraph_question": "把深度标尺校准之后，为什么还是不能直接拿『平均数倍数』与普通 t 检验下结论？",
+      "paragraphs": [
+        {
+          "pid": "ch01_s2_p1",
+          "html": "假设我们已经用稳健尺寸因子把所有样本拉到了同一把测序深度标尺上，接下来立刻会撞上第二个牛角尖问题：<strong>我们手里的每组样本通常只有 3 个生物学重复（比如 3 只对照小鼠对 3 只给药小鼠），怎么区分一个基因的翻倍是真药效，还是碰巧抓阄抓歪了？</strong>先做最纯粹的物理推演：假如你把<strong>同一只小鼠</strong>的肝脏提取物摇匀，分成 3 管一模一样的液体上机测序（这叫技术重复 Technical Replicates）。在几千万条总读段里抽中某个特定低丰度基因，就像在装有一亿颗白球和两百颗红球的巨大滚筒里闭眼抓球——每次独立稀有抽样的计数波动严格服从 <strong>泊松分布（Poisson Distribution）</strong>，其雷打不动的数学指纹是：<strong>方差恰好等于均值（<code>Var = μ</code>）</strong>，标准差等于均值的平方根（<code>√μ</code>）。举个具体数字：平均读数为 <code>100</code> 的基因，纯技术抽样标准差是 <code>√100 = 10</code>（相对波动仅 10%）；而平均读数只有 <code>4</code> 的低表达基因，纯技术抽样标准差是 <code>√4 = 2</code>（相对波动高达 50%，抓出 2 个或 6 个全是家常便饭）。",
+          "margin_notes": [
+            {
+              "term": "Geometric Mean（几何均值）",
+              "etymology": "希腊语 geometria 比例中项（古希腊人用长宽为 a、b 的矩形等面积正方形边长定义）",
+              "entity": "m 个正数连乘积开 m 次方根：(K₁ × K₂ × ... × Kₘ)^(1/m)",
+              "plain_anchor": "在对数（倍数）标尺上不偏不倚的正中心位置，能够天然抵御单个样本暴增几个数量级带来的拉扯。"
+            },
+            {
+              "term": "Poisson Shot Noise（泊松散粒抽样噪声）",
+              "etymology": "以法国数学家 Siméon Denis Poisson (1837) 命名；shot noise 源于电子管中离散电子撞击阳极的颗粒起伏",
+              "entity": "大量独立试验中稀有离散事件发生次数的概率分布，唯一参数为均值 μ，且方差恒等于 μ",
+              "plain_anchor": "只要你测的是『整数个分子』而不是连续水流，哪怕实验操作零误差，每次舀一勺抓到的分子个数也必定会有 ±√μ 的天然颗粒起伏。"
+            }
+          ]
+        },
+        {
+          "pid": "ch01_s2_p2",
+          "html": "但在真实的生命科学与临床医学研究里，我们对比的绝不是同一管液体分装三次，而是 <strong>3 只不同的活体动物或 3 位不同的患者（生物学重复 Biological Replicates）</strong>。即便同样没吃药，1 号患者昨晚没睡好、2 号患者本身携带某个代谢酶多态性、3 号患者组织切片里多混进了 5% 的血管内皮细胞——他们体内同一个基因的真实基础浓度 <code>μ</code> 本身就在围绕群体均值上下摆动！当『个体间真实浓度摆动（方差正比于均值的平方 <code>α·μ²</code>）』叠加在『测序仪抓阄颗粒起伏（方差等于 <code>μ</code>）』之上时，总方差就变成了精确的两项之和：<strong><code>Var(K) = μ + α·μ²</code></strong>。这就是为什么几乎所有现代转录组统计引擎都一致抛弃了泊松分布与正态 t 检验，而选择 <strong>负二项分布（Negative Binomial Distribution）</strong>：公式里的 <strong>离散度参数 <code>α</code>（Dispersion）</strong> 专门用来度量个体间的生物学底色差异。当计数 <code>μ</code> 很小时（比如个位数），第一项 <code>μ</code> 占主导，误差主要来自测序抓阄没抓准；当计数 <code>μ</code> 很大时（比如上千），第二项 <code>α·μ²</code> 远大于 <code>μ</code>，误差完全由个体之间的真实生理差异决定。若强行套用只认 <code>Var = μ</code> 的泊松检验，在千级高表达基因上就会严重低估正常个体波动，成批制造出 p 值小到离谱的假阳性！",
+          "margin_notes": [
+            {
+              "term": "Breakdown Point（稳健统计崩溃点）",
+              "etymology": "源于结构力学极限载荷失效点，由统计学家 Frank Hampel (1971) 引入稳健估计理论",
+              "entity": "在不使统计估计值偏离到无穷大的前提下，数据集中允许被极端异常值污染的最大比例",
+              "plain_anchor": "算平均数时只要混进 1 个无穷大异常值就彻底报废（崩溃点 0%）；算中位数时哪怕 49% 的数据全疯了，排在正中间的那个数依然稳如泰山（崩溃点 50%）。"
+            },
+            {
+              "term": "Overdispersion & Negative Binomial（过离散与负二项分布）",
+              "etymology": "over-（超出）+ dispersion（散布方差）；数学上由伽马分布混合泊松分布（Gamma-Poisson Mixture）严格导出",
+              "entity": "同时包含线性散粒噪声项 μ 与二次方生物变异项 α·μ² 的离散计数概率模型",
+              "plain_anchor": "把『测序仪抓阄的手抖误差（μ）』和『不同病人天生的体质差异（α·μ²）』装进同一个算式里的双层误差容器。"
+            }
+          ]
+        },
+        {
+          "pid": "ch01_s2_p3",
+          "html": "即便用上了负二项分布，每组只有 <code>n = 3</code> 个样本时还剩最后一头拦路虎：怎么估计每个基因自己的离散度 <code>αᵢ</code> 和倍数变化 <code>log₂FC</code>？只靠 3 个数字去算一个基因的方差，运气好时 3 只小鼠碰巧读数极其接近（比如 101、100、99），算出来的单基因方差几乎为 0，稍微差一点点就会误报极显著；运气不好时 1 只小鼠离群，方差又被算得巨大。更棘手的是低丰度基因的倍数幻觉：基因甲在对照组读数是 <code>1</code>、处理组是 <code>4</code>，基因乙在对照组读数是 <code>1000</code>、处理组是 <code>4000</code>；按原始除法，两者都是翻了 4 倍（<code>log₂FC = +2.0</code>），在未加处理的排行榜和火山图横轴上并驾齐驱，可基因甲的『4 倍』随便多抓或少抓两颗分子就能反转！Love、Huber 与 Anders 在 2014 年发表的 <strong>DESeq2</strong> 以及随后 Zhu 等人 2019 年升级的 <strong>apeglm 重尾收缩器</strong>，用 <strong>经验贝叶斯收缩（Empirical Bayes Shrinkage）</strong> 给出了漂亮的解法：先借用全基因组两万个基因的整体分布信息拟合出一条平滑趋势线作为『先验预期』，再按每个基因自身携带的数据信息量（计数高低与样本一致性）做加权拉锯——像基因甲（<code>1 vs 4</code>）这样证据单薄的低计数点，会被先验强力拉回 <code>0</code> 附近避免误导下游排序；而像基因乙（<code>1000 vs 4000</code>）这样拥有压倒性分子证据的真差异基因，重尾柯西先验几乎不施加任何拉力，完好保留其 <code>+2.0</code> 的真实幅度。",
+          "margin_notes": [
+            {
+              "term": "Empirical Bayes Shrinkage（经验贝叶斯收缩）",
+              "etymology": "empirical（从当前全量观测数据本身估出先验，而非主观乱猜）+ shrinkage（向群体中心回缩降噪）",
+              "entity": "利用全矩阵成千上万个并行特征的全局分布来校准单个小样本特征噪声的后验估计方法",
+              "plain_anchor": "某新球员第一场上场 2 分钟投进 1 球（命中率 100%），你不会真信他百发百中，而是会结合全联盟平均命中率把他的预期往回拉；但打满 82 场投进 800 球的巨星，数据本身说话够硬，就完全按他自己的真实战绩算。"
+            }
+          ]
+        }
+      ],
+      "svg_figure": {
+        "fig_id": "fig_ch01_s2",
+        "title": "图 1.2 · 负二项均值-方差二次增长律与 apeglm 经验贝叶斯倍数收缩机制",
+        "caption": "左面板（A）对比纯技术抽样的泊松下界（虚线 Var = μ）与真实生物重复的负二项曲线（红实线 Var = μ + α·μ²）：表达量越高，二次项 α·μ² 越主导总误差。右面板（B）展示同样观测到原始 +2.0（4 倍）变化的两个基因：左侧低计数基因（1 vs 4）因似然曲面平坦被绿箭头大幅收缩至 0 附近；右侧高计数基因（1000 vs 4000）凭借尖锐似然峰值原位保留。",
+        "svg": "<svg role=\"img\" viewBox=\"0 0 840 280\" xmlns=\"http://www.w3.org/2000/svg\">\n  <defs>\n    <marker id=\"arr-ch01-f2\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\">\n      <path d=\"M 0 1 L 10 5 L 0 9 z\" fill=\"#0F766E\"/>\n    </marker>\n  </defs>\n  <rect width=\"840\" height=\"280\" fill=\"#FAF8F3\"/>\n  <!-- Left Panel: Mean-Variance -->\n  <rect x=\"18\" y=\"16\" width=\"390\" height=\"248\" rx=\"4\" fill=\"#FFFFFF\" stroke=\"#C8C1B4\" stroke-width=\"1.5\"/>\n  <text x=\"34\" y=\"40\" font-family=\"PingFang SC, sans-serif\" font-size=\"13\" font-weight=\"700\" fill=\"#18181B\">A. 为什么泊松分布兜不住真实生物重复？</text>\n  <line x1=\"56\" y1=\"224\" x2=\"378\" y2=\"224\" stroke=\"#3F3F46\" stroke-width=\"1.5\"/>\n  <line x1=\"56\" y1=\"224\" x2=\"56\" y2=\"62\" stroke=\"#3F3F46\" stroke-width=\"1.5\"/>\n  <text x=\"165\" y=\"246\" font-family=\"PingFang SC, sans-serif\" font-size=\"11.5\" fill=\"#3F3F46\">基因平均表达计数 μ (对数尺度)</text>\n  <text x=\"26\" y=\"146\" font-family=\"PingFang SC, sans-serif\" font-size=\"11.5\" fill=\"#3F3F46\" transform=\"rotate(-90 26 146)\">跨样本方差 Var</text>\n  <!-- Poisson line Var = mu -->\n  <line x1=\"66\" y1=\"214\" x2=\"356\" y2=\"118\" stroke=\"#6B7280\" stroke-width=\"2\" stroke-dasharray=\"6,4\"/>\n  <text x=\"242\" y=\"152\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" fill=\"#6B7280\">技术抓阄下界：泊松 Var = μ</text>\n  <!-- NB curve Var = mu + alpha*mu^2 -->\n  <path d=\"M 66 212 Q 210 160 352 68\" fill=\"none\" stroke=\"#B91C1C\" stroke-width=\"2.6\"/>\n  <text x=\"150\" y=\"84\" font-family=\"PingFang SC, sans-serif\" font-size=\"11.5\" font-weight=\"700\" fill=\"#B91C1C\">负二项真实方差：Var = μ + α·μ²</text>\n  <circle cx=\"105\" cy=\"196\" r=\"3.5\" fill=\"#1D4ED8\"/>\n  <circle cx=\"160\" cy=\"170\" r=\"3.5\" fill=\"#1D4ED8\"/>\n  <circle cx=\"230\" cy=\"136\" r=\"3.5\" fill=\"#1D4ED8\"/>\n  <circle cx=\"295\" cy=\"96\" r=\"3.5\" fill=\"#1D4ED8\"/>\n  <circle cx=\"335\" cy=\"80\" r=\"3.5\" fill=\"#1D4ED8\"/>\n  <text x=\"76\" y=\"209\" font-family=\"PingFang SC, sans-serif\" font-size=\"10.5\" fill=\"#0F766E\">低计数区：技术散粒噪声主导</text>\n\n  <!-- Right Panel: Empirical Bayes LFC Shrinkage -->\n  <rect x=\"432\" y=\"16\" width=\"390\" height=\"248\" rx=\"4\" fill=\"#FFFFFF\" stroke=\"#C8C1B4\" stroke-width=\"1.5\"/>\n  <text x=\"448\" y=\"40\" font-family=\"PingFang SC, sans-serif\" font-size=\"13\" font-weight=\"700\" fill=\"#18181B\">B. 经验贝叶斯 LFC 收缩 (apeglm 重尾先验)</text>\n  <line x1=\"470\" y1=\"224\" x2=\"796\" y2=\"224\" stroke=\"#3F3F46\" stroke-width=\"1.5\"/>\n  <line x1=\"470\" y1=\"224\" x2=\"470\" y2=\"62\" stroke=\"#3F3F46\" stroke-width=\"1.5\"/>\n  <line x1=\"470\" y1=\"144\" x2=\"796\" y2=\"144\" stroke=\"#94A3B8\" stroke-width=\"1.2\" stroke-dasharray=\"4,4\"/>\n  <text x=\"580\" y=\"246\" font-family=\"PingFang SC, sans-serif\" font-size=\"11.5\" fill=\"#3F3F46\">平均归一化计数 (信息量从左向右递增)</text>\n  <text x=\"446\" y=\"156\" font-family=\"JetBrains Mono, monospace\" font-size=\"11\" fill=\"#3F3F46\">0</text>\n  <!-- Low count noisy point shrunk strongly -->\n  <circle cx=\"506\" cy=\"76\" r=\"5\" fill=\"#FCA5A5\" stroke=\"#991B1B\"/>\n  <line x1=\"506\" y1=\"83\" x2=\"506\" y2=\"134\" stroke=\"#0F766E\" stroke-width=\"2.2\" marker-end=\"url(#arr-ch01-f2)\"/>\n  <circle cx=\"506\" cy=\"140\" r=\"5\" fill=\"#0F766E\"/>\n  <text x=\"518\" y=\"82\" font-family=\"PingFang SC, sans-serif\" font-size=\"10.5\" fill=\"#991B1B\">原始 4÷1 = +2.0 (纯随机噪声)</text>\n  <text x=\"518\" y=\"136\" font-family=\"PingFang SC, sans-serif\" font-size=\"10.5\" font-weight=\"700\" fill=\"#0F766E\">强力拉回 0 附近</text>\n  <!-- High count true signal preserved -->\n  <circle cx=\"742\" cy=\"80\" r=\"5.5\" fill=\"#1D4ED8\"/>\n  <text x=\"615\" y=\"68\" font-family=\"PingFang SC, sans-serif\" font-size=\"10.5\" font-weight=\"700\" fill=\"#1D4ED8\">高计数 4000÷1000 = +2.0</text>\n  <text x=\"615\" y=\"98\" font-family=\"PingFang SC, sans-serif\" font-size=\"10.5\" fill=\"#18181B\">似然证据极强 → 几乎零收缩保留！</text>\n</svg>"
+      },
+      "boxes": [
+        {
+          "box_id": "box_ch01_deep_tpm_quant",
+          "kind": "deep_dive",
+          "label": "Box 1.3 · 牛角尖深潜（反事实推演 & 跨学科同构）",
+          "title": "为什么校正了基因长度的 TPM 依然绝对不能拿来做跨样本差异检验？——兼论与量化投资风险收缩的数学同构",
+          "default_open": false,
+          "paragraphs": [
+            "几乎每个初学者都会问一个极合理的问题：『既然第 1.1 节说长基因碎成的片段比短基因多，那我先除以基因长度、再缩放成总和为一百万的 TPM（Transcripts Per Million），消除长度和深度后再做差异分析，岂不是更科学？』——答案是绝对不行，而且连犯了两条致命统计错误！",
+            "第一条罪状：跨样本比同一个基因时，基因长度根本就是个常数，自己就约掉了（样本 B 里基因甲长 2 kb，样本 A 里基因甲照样长 2 kb），而 TPM 的分母依然是该样本全部基因的长度校正总和，100% 继承了闭合成分陷阱！我们可以当场手算验真：设样本 1 和样本 2 里只有 3 个基因，长度分别为 1 kb、2 kb、1 kb。样本 1 原始计数为 [100, 200, 100]，除以长度得每千碱基读数 RPK = [100, 100, 100]，总和为 300，故基因 1 的 TPM = (100 ÷ 300) × 10⁶ = 333,333.3；样本 2 中基因 1 和基因 2 分子数丝毫未变（仍为 100 和 200），仅基因 3 涨到 700，此时 RPK = [100, 100, 700]，总和变成 900，基因 1 的 TPM 瞬间掉到 (100 ÷ 900) × 10⁶ = 111,111.1——明明一个分子都没少，TPM 却算出了整整 3 倍的虚假下跌！（唯一需要校正长度的例外是：同一个基因在两组间发生了可变剪接异构体切换导致有效长度改变，这正是 nf-core 中 tximport 通过偏移矩阵 offset 注入原始计数模型的精妙之处。）",
+            "第二条罪状更隐蔽：TPM 把原始分子计数量级彻底洗掉了！在统计推断里，『2000 个分子对 1000 个分子』和『2 个分子对 1 个分子』虽然比值都是 2 倍，但前者的泊松散粒噪声只有 ±2%，后者高达 ±100%。一旦转成相对丰度 TPM，两者看起来都可能是『50 TPM 对 25 TPM』，负二项模型赖以判断抽样精度的绝对计数分母信息被彻底销毁，方差模型当场失明。",
+            "跨学科同构彩蛋：如果你同时研究金融量化，你会发现 DESeq2 的『几何均值对数比率 + 经验贝叶斯收缩』在量化工程里有一对孪生兄弟。在用小样本历史日收益估计 500 只股票的协方差矩阵与预期夏普比率时，直接用样本均值和样本协方差做 Markowitz 均值-方差优化（无收缩极大似然）会把近期碰巧连涨几天的噪声股票赋予极高权重（业内称为误差最大化器 Error Maximizer）；Olivier Ledoit 与 Michael Wolf (2004) 提出的协方差矩阵线性收缩，以及 Васиicek / James-Stein 贝叶斯因子夏普收缩，正是用全市场横截面先验把样本信息不足的极端估计值拉向中心——生信里的低丰度基因假 4 倍，和量化回测里小样本交易信号的假高夏普，在数理统计底层是完全同一道题。"
+          ],
+          "citations": [
+            "Wagner GP, Kin K, Lynch VJ (2012). Measurement of mRNA abundance using RNA-seq data: RPKM measure is inconsistent among samples. Theory in Biosciences, 131(4):281-285. PMID: 22872506.",
+            "Ledoit O, Wolf M (2004). A well-conditioned estimator for large-dimensional covariance matrices. Journal of Multivariate Analysis, 88(2):365-411."
+          ],
+          "code_snippet": "",
+          "code_annotations": []
+        },
+        {
+          "box_id": "box_ch01_proj_nfcore_code",
+          "kind": "project_anatomy",
+          "label": "Box 1.4 · 实战与代码解剖（映射 nf-core/rnaseq 核心脚本）",
+          "title": "逐行拆解 Salmon → tximport → DESeq2 → apeglm 标准生产代码与六个关键参数契约",
+          "default_open": false,
+          "paragraphs": [
+            "在 nf-core/rnaseq 管线跑完上游伪比对（默认 `salmon quant`）后，真正决定你论文差异基因列表与火山图质量的下游核心 R 代码只有下面这十几行。每一个参数都不是摆设，请对照下方表格看清每个参数分别锁定了刚才讲过的哪一环机制："
+          ],
+          "citations": [],
+          "code_snippet": "library(tximport)\nlibrary(DESeq2)\n\n# 1. 从 Salmon 汇总至基因级：保留原始计数规模，并将异构体有效长度变化编码进偏移矩阵\ntxi <- tximport(files, type = \"salmon\", tx2gene = tx2gene,\n                countsFromAbundance = \"no\")\n\n# 2. 构建数据集：把批次 batch 放前面剥离混杂，把核心关注分组 condition 放最后\ndds <- DESeqDataSetFromTximport(txi, colData = sample_meta,\n                                design = ~ batch + condition)\n\n# 3. 一键执行三步曲：中位数比率尺寸因子 -> 经验贝叶斯离散度收缩 -> NB GLM Wald 检验\ndds <- DESeq(dds, fitType = \"parametric\")\n\n# 4. 提取 FDR = 0.05 检验结果，并对 LFC 执行 apeglm 重尾先验收缩（供火山图与 GSEA 排序用）\nres_raw <- results(dds, contrast = c(\"condition\", \"Treated\", \"Control\"), alpha = 0.05)\nres_shrunk <- lfcShrink(dds, coef = \"condition_Treated_vs_Control\", type = \"apeglm\")",
+          "code_annotations": [
+            {
+              "token": "countsFromAbundance = \"no\"",
+              "meaning": "禁止把 TPM 反推伪计数当输入！保留 Salmon 原始估计片段计数，同时自动生成转录本平均长度偏移矩阵交给 DESeq2 抵消剪接长度变化。",
+              "hand_calc_link": "守护负二项模型对真实分子绝对计数量级（散粒噪声 Var = μ）的感知，见 Box 1.3。"
+            },
+            {
+              "token": "design = ~ batch + condition",
+              "meaning": "广义线性模型设计公式：先把测序批次 batch 的系统性加减效应剥离掉，再检验控制批次后的净处理效应 condition。",
+              "hand_calc_link": "防止批次差异混入处理组分子，属于审计协议 III 前置质控锁核心项。"
+            },
+            {
+              "token": "DESeq(dds)",
+              "meaning": "内部严格按顺序依次调用三个子函数：① estimateSizeFactors() → ② estimateDispersions() → ③ nbinomWaldTest()。",
+              "hand_calc_link": "其中第 ① 步 100% 对应下方五步纸笔手算沙盘的 Step 1 至 Step 6 全过程！"
+            },
+            {
+              "token": "alpha = 0.05",
+              "meaning": "设定目标 BH-FDR 阈值为 0.05，驱动 DESeq2 内部『独立过滤（Independent Filtering）』自动寻找最优低表达剔除线以减少多重检验分母。",
+              "hand_calc_link": "若你最终按 padj < 0.01 筛基因，此处 alpha 必须同步改成 0.01，见审计协议 II。"
+            },
+            {
+              "token": "type = \"apeglm\"",
+              "meaning": "采用柯西重尾分布作为 LFC 收缩先验：强力压平低计数噪声（1 vs 4），同时不误伤真实高倍数基因；注意它只收缩横轴 LFC，不篡改 Wald p 值。",
+              "hand_calc_link": "对应图 1.2B 与审计协议 IV 健康火山图横轴坐标来源。"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "hand_calc_ledger": {
+    "ledger_id": "ledger_ch01_deseq2_exact",
+    "title": "五步纸笔手算沙盘：不用计算器，60 秒算穿 5 基因 × 3 样本的 DESeq2 中位数比率归一化",
+    "stage1_naive_failure": {
+      "title": "先看天真方案怎么翻车：直接按样本总读数百分比（或 CPM）相除",
+      "narrative": "在学正统公式前，我们先拿下面这张 5 基因 × 3 样本的极小玩具矩阵试试最符合直觉的『除以样本总读数』。注意这张表里的上帝视角生物学真相：管家基因 G1、G2、G3 在样本 A（对照）和样本 B（给药）里的真实分子浓度完全恒定（读数分别为 10、20、30）；样本 B 里唯独扰动基因 G4 从 10 暴增了 27 倍变成 270（外加低丰度 G5 从 0 变成 5）；样本 C 则是纯粹测序仪多测了 8 倍深度的对照技术重复。",
+      "counterexample_calc": "样本 A 总读数 = 10 + 20 + 30 + 10 + 0 = 70；样本 B 总读数 = 10 + 20 + 30 + 270 + 5 = 335。\n按天真总和百分比算恒定管家基因 G1：\n  样本 A 中 G1 份额 = 10 ÷ 70 = 14.29%  (换算为 CPM = 142,857)\n  样本 B 中 G1 份额 = 10 ÷ 335 =  2.99%  (换算为 CPM =  29,851)\n  天真倍数 B ÷ A = 2.99% ÷ 14.29% = 0.209 倍（log₂FC = −2.26，假性暴跌近 5 倍！）",
+      "failure_verdict": "G4 一个基因暴增把样本 B 的总和分母从 70 撑大到了 335，导致所有真实未变的无辜基因（G1、G2、G3）全被连坐判成『大幅下调近 5 倍』，而 G4 自己的真实 27 倍涨幅反而被稀释成了 (270÷335)÷(10÷70) = 5.64 倍！下面看 DESeq2 如何用纯初等算术一招拆解这个死结。"
+    },
+    "stage2_toy_dataset": {
+      "caption": "表 1.1 · 精心构造的可心算开立方玩具原始计数矩阵 K_ij（由 math_scripts/verify_ch01.py 独立验算）",
+      "headers": [
+        "基因 ID",
+        "上帝视角真实生物学设定",
+        "样本 A (1×基准对照)",
+        "样本 B (1×深度 + G4暴增27倍)",
+        "样本 C (8×高深度对照)"
+      ],
+      "rows": [
+        [
+          "G1",
+          "恒定管家基因（真实零变化）",
+          "10",
+          "10",
+          "80"
+        ],
+        [
+          "G2",
+          "恒定管家基因（真实零变化）",
+          "20",
+          "20",
+          "160"
+        ],
+        [
+          "G3",
+          "恒定管家基因（真实零变化）",
+          "30",
+          "30",
+          "240"
+        ],
+        [
+          "G4",
+          "强效响应基因（仅在 B 中真实上调 27 倍）",
+          "10",
+          "270",
+          "80"
+        ],
+        [
+          "G5",
+          "低丰度含零基因（A 中漏检为 0）",
+          "0",
+          "5",
+          "40"
+        ]
+      ],
+      "traps_explained": [
+        "刻意设计的整数立方技巧：为了让你不用科学计算器就能徒手开三次方根，G1–G4 三列乘积全部被设计成了完美立方数（8000 = 20³，64000 = 40³，216000 = 60³）！",
+        "陷阱 A（零值吞噬陷阱）：G5 在样本 A 中读数为 0；任何数乘以 0 都得 0，若直接把 G5 纳入几何均值分母会产生除以 0 崩溃。",
+        "陷阱 B（单基因巨无霸污染）：样本 B 里 G4 独占 270 条读数（占全库 80.6%），专门测试算法能否抵御极端离群基因拉偏标尺。",
+        "陷阱 C（8 倍纯测序深度悬殊）：样本 C 的每个对照基因读数恰好是样本 A 的 8 倍，专门测试算法能否精确识别出 8:1 的真实测序深度比。"
+      ]
+    },
+    "stage3_steps": [
+      {
+        "step_no": 1,
+        "step_title": "过滤含零行（仅在求尺寸因子阶段暂扣 G5），计算 G1–G3 的跨样本几何均值伪参考",
+        "target_cell": "伪参考列 K_i^R (G1–G3)",
+        "highlight_row_indices": [
+          0,
+          1,
+          2,
+          4
+        ],
+        "formula_plain": "第 i 个基因的伪参考值 = (样本A读数 × 样本B读数 × 样本C读数) 开 3 次方根",
+        "arithmetic_substitution": "G1: ∛(10×10×80) = ∛8000 = 20； G2: ∛(20×20×160) = ∛64000 = 40； G3: ∛(30×30×240) = ∛216000 = 60",
+        "exact_result": "G1=20, G2=40, G3=60 (G5 含 0 暂扣)",
+        "intuition": "没有任何一个真实样本配得上当绝对标准，所以我们把所有样本连乘开根号造出一把不偏向谁的『虚拟标尺样本』。注意 G5 只是暂时不参与造尺子，并不是把 G5 删掉不分析了！"
+      },
+      {
+        "step_no": 2,
+        "step_title": "计算暴增污染基因 G4 的跨样本几何均值伪参考",
+        "target_cell": "伪参考列 K_4^R (G4)",
+        "highlight_row_indices": [
+          3
+        ],
+        "formula_plain": "G4 伪参考值 = (样本A读数 × 样本B读数 × 样本C读数) 开 3 次方根",
+        "arithmetic_substitution": "G4: ∛(10 × 270 × 80) = ∛(2700 × 80) = ∛216000 = 60 (因为 60 × 60 × 60 = 216000)",
+        "exact_result": "G4 伪参考 = 60.00",
+        "intuition": "此时 G4 在样本 B 的 27 倍暴增确实把 G4 这一行的伪参考值从 20 抬高到了 60——先别慌，看接下来第 3、4 步『逐基因算比率 + 取中位数』如何把这个污染彻底隔离在 G4 自己这一行里！"
+      },
+      {
+        "step_no": 3,
+        "step_title": "把每个样本的原始读数除以各自基因的伪参考值，消除基因天然丰度高低差异",
+        "target_cell": "比率矩阵 r_ij = K_ij ÷ K_i^R",
+        "highlight_row_indices": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "formula_plain": "基因 i 在样本 j 的深度比率 = 样本 j 原始读数 ÷ 基因 i 伪参考值",
+        "arithmetic_substitution": "样本 A 四行比率: [10÷20, 20÷40, 30÷60, 10÷60] = [0.50, 0.50, 0.50, 0.1667]；样本 B: [10÷20, 20÷40, 30÷60, 270÷60] = [0.50, 0.50, 0.50, 4.50]；样本 C: [80÷20, 160÷40, 240÷60, 80÷60] = [4.00, 4.00, 4.00, 1.3333]",
+        "exact_result": "三列比率全部可比！",
+        "intuition": "这一除极其巧妙：原本读数 30 的 G3 和读数 10 的 G1 相差 3 倍，但各自除以自己的伪参考后，在样本 A 里全都对齐成了清一色的 0.50，在样本 C 里全都对齐成了 4.00——相当于每个基因都在独立投票回答：『这个样本的测序深度是虚拟标尺的几倍？』"
+      },
+      {
+        "step_no": 4,
+        "step_title": "对每个样本内部的 4 个基因比率排序取『中位数』，一举锁定尺寸因子 s_j",
+        "target_cell": "尺寸因子 s_A, s_B, s_C",
+        "highlight_row_indices": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "formula_plain": "偶数 4 个数从小到大排列，取正中间第 2、第 3 个数的平均值作为中位数",
+        "arithmetic_substitution": "样本 A 排序 [0.1667, 0.50, 0.50, 0.50] → s_A = 0.50；样本 B 排序 [0.50, 0.50, 0.50, 4.50] → s_B = 0.50；样本 C 排序 [1.3333, 4.00, 4.00, 4.00] → s_C = 4.00",
+        "exact_result": "s_A = 0.50, s_B = 0.50, s_C = 4.00",
+        "intuition": "全场最震撼的一刻出现了！尽管样本 B 总读数（335）是样本 A（70）的近 5 倍，但因为 4.50 这个异常选票被推到了队列最右端，正中间的选票依然是纹丝不动的 0.50！算法精准看穿：样本 A 和 B 的真实测序深度完全相等（0.50 : 0.50 = 1 : 1），而样本 C 测序深度恰好是它们的 8 倍（4.00 ÷ 0.50 = 8）！"
+      },
+      {
+        "step_no": 5,
+        "step_title": "用原始读数除以该样本的尺寸因子 s_j，还原管家基因 G1–G3 的真实归一化表达量",
+        "target_cell": "归一化矩阵 K̃_ij (G1–G3)",
+        "highlight_row_indices": [
+          0,
+          1,
+          2
+        ],
+        "formula_plain": "归一化计数 = 原始计数 K_ij ÷ 样本尺寸因子 s_j",
+        "arithmetic_substitution": "G1 在三样本: [10÷0.50, 10÷0.50, 80÷4.00] = [20, 20, 20]； G2: [20÷0.50, 20÷0.50, 160÷4.00] = [40, 40, 40]； G3: [30÷0.50, 30÷0.50, 240÷4.00] = [60, 60, 60]",
+        "exact_result": "G1=[20,20,20], G2=[40,40,40], G3=[60,60,60]",
+        "intuition": "刚才天真百分比算出的『管家基因暴跌 5 倍』假象烟消云散——G1、G2、G3 在三个样本里还原出了分毫不差的恒定数值！"
+      },
+      {
+        "step_no": 6,
+        "step_title": "把同一把尺子 s_j 套回扰动基因 G4 与刚才暂扣的含零基因 G5（轮到你亲手收官！）",
+        "target_cell": "G4 与 G5 归一化计数",
+        "highlight_row_indices": [
+          3,
+          4
+        ],
+        "formula_plain": "所有基因（包括刚才没参加投票的含零基因 G5）统一除以本样本既定的 s_j",
+        "arithmetic_substitution": "G4 样本 A = 10 ÷ 0.50 = 20.00，样本 C = 80 ÷ 4.00 = 20.00；G5 样本 A = 0 ÷ 0.50 = 0.00，样本 B = 5 ÷ 0.50 = 10.00（余下两格请在下方自测框手算填写！）",
+        "exact_result": "等待你在表 1.2 完成最后两格验算",
+        "intuition": "尺子一旦由稳健的多数派基因校准铸好，拿这把尺子去量含 0 的低丰度基因 G5 没有任何障碍：0 除以 0.50 还是 0，完全不会触发除零错误。"
+      }
+    ],
+    "stage4_result_table": {
+      "caption": "表 1.2 · DESeq2 中位数比率手算总台账（请在下方亲手算出最后两个遮罩格，彻底完成闭环）",
+      "headers": [
+        "基因",
+        "伪参考 K_i^R",
+        "比率 A",
+        "比率 B",
+        "比率 C",
+        "归一化后 A (÷0.50)",
+        "归一化后 B (÷0.50)",
+        "归一化后 C (÷4.00)"
+      ],
+      "rows": [
+        [
+          "G1",
+          "20.00",
+          "0.5000",
+          "0.5000",
+          "4.0000",
+          "20.00",
+          "20.00",
+          "20.00"
+        ],
+        [
+          "G2",
+          "40.00",
+          "0.5000",
+          "0.5000",
+          "4.0000",
+          "40.00",
+          "40.00",
+          "40.00"
+        ],
+        [
+          "G3",
+          "60.00",
+          "0.5000",
+          "0.5000",
+          "4.0000",
+          "60.00",
+          "60.00",
+          "60.00"
+        ],
+        [
+          "G4",
+          "60.00",
+          "0.1667",
+          "4.5000",
+          "1.3333",
+          "20.00",
+          "{{YOUR_TURN_G4_B}}",
+          "20.00"
+        ],
+        [
+          "G5 (含0暂扣)",
+          "不参与造尺",
+          "—",
+          "—",
+          "—",
+          "0.00",
+          "10.00",
+          "{{YOUR_TURN_G5_C}}"
+        ]
+      ],
+      "your_turn_items": [
+        {
+          "token": "{{YOUR_TURN_G4_B}}",
+          "cell_label": "G4 在样本 B 的归一化表达量",
+          "prompt": "已知 G4 在样本 B 的原始读数为 270，第 4 步算出的样本 B 尺寸因子 s_B = 0.50。请心算 270 ÷ 0.50 的值，并看看它恰好是样本 A 归一化值（20.00）的多少倍：",
+          "answer": "540",
+          "derivation": "归一化计数 = 原始计数 K_{4,B} ÷ s_B = 270 ÷ 0.50 = 540（写 540 或 540.00 均正确）。再对比样本 A 的归一化值 20.00：540 ÷ 20 = 27.00 倍！算法丝毫不差地还原出了我们在上帝视角埋入的『真实上调 27 倍』，完全没有被总读数膨胀稀释。"
+        },
+        {
+          "token": "{{YOUR_TURN_G5_C}}",
+          "cell_label": "含零基因 G5 在 8 倍深度样本 C 的归一化表达量",
+          "prompt": "已知低丰度基因 G5 在样本 C（8× 测序深度）中的原始读数为 40，样本 C 的尺寸因子 s_C = 4.00。请心算 40 ÷ 4.00，并与样本 B 的归一化值（10.00）对比：",
+          "answer": "10",
+          "derivation": "归一化计数 = K_{5,C} ÷ s_C = 40 ÷ 4.00 = 10（或 10.00）。与样本 B 的归一化值（5 ÷ 0.50 = 10.00）完全相等，精准消除了样本 C 多测 8 倍深度带来的表面读数膨胀！"
+        }
+      ]
+    },
+    "stage5_formula_unmasking": {
+      "intro": "亲手算完表 1.2 后，你再看 Anders &amp; Huber (2010) 原始论文第 3 页方程 (5) 里那串曾让无数初学者头皮发麻的数学符号，就会发现它不过是把你刚才做的那几步除法压成了一行速记：",
+      "formula_html": "<div class=\"fp-eq\"><span class=\"eq-sym\" data-sym=\"sj\">s<sub>j</sub></span> = <span class=\"eq-sym\" data-sym=\"med\">median</span><sub>i : <span class=\"eq-sym\" data-sym=\"kir\">K<sub>i</sub><sup>R</sup></span> ≠ 0</sub> <span class=\"eq-frac\"><span class=\"eq-num\"><span class=\"eq-sym\" data-sym=\"kij\">K<sub>ij</sub></span></span><span class=\"eq-den\"><span class=\"eq-sym\" data-sym=\"kir\">K<sub>i</sub><sup>R</sup></span></span></span> , &nbsp;&nbsp; 其中 &nbsp;<span class=\"eq-sym\" data-sym=\"kir\">K<sub>i</sub><sup>R</sup></span> = <span class=\"eq-paren\">(</span>∏<sub>v=1</sub><sup><span class=\"eq-sym\" data-sym=\"m_samp\">m</span></sup> <span class=\"eq-sym\" data-sym=\"kij\">K<sub>iv</sub></span><span class=\"eq-paren\">)</span><sup>1/<span class=\"eq-sym\" data-sym=\"m_samp\">m</span></sup></div>",
+      "symbol_map": [
+        {
+          "sym_key": "sj",
+          "symbol_html": "s<sub>j</sub>",
+          "meaning": "第 j 个样本的尺寸因子（Size Factor）——该样本真实测序深度相对于虚拟基准标尺的缩放倍率；后续归一化值即为 K<sub>ij</sub> ÷ s<sub>j</sub>",
+          "toy_value": "s_A = 0.50,  s_B = 0.50,  s_C = 4.00"
+        },
+        {
+          "sym_key": "kij",
+          "symbol_html": "K<sub>ij</sub> / K<sub>iv</sub>",
+          "meaning": "第 i 个基因在第 j（或 v）个样本中的原始未归一化整数计数（不可填 TPM 或取过对数的小数）",
+          "toy_value": "表 1.1 原始读数，如 K_{4,B} = 270, K_{1,C} = 80"
+        },
+        {
+          "sym_key": "m_samp",
+          "symbol_html": "m",
+          "meaning": "参与联合分析的样本总个数；符号 ∏ 表示从第 1 个样本连乘到第 m 个样本，外层 1/m 次方即开 m 次方根",
+          "toy_value": "m = 3（样本 A、B、C 共 3 列，故开 3 次方立方根）"
+        },
+        {
+          "sym_key": "kir",
+          "symbol_html": "K<sub>i</sub><sup>R</sup>",
+          "meaning": "第 i 个基因跨全部 m 个样本的几何均值『伪参考样本读数』；下标条件 K_i^R ≠ 0 表示只要该基因在任一样本为 0 就暂不参与求中位数",
+          "toy_value": "G1: 20,  G2: 40,  G3: 60,  G4: 60  (G5 因乘积为 0 被下标条件过滤)"
+        },
+        {
+          "sym_key": "med",
+          "symbol_html": "median",
+          "meaning": "样本 j 内所有非零基因比率排好序后的正中位数（崩溃点达 50%，只要少于一半的基因发生单向剧变就拉不动它）",
+          "toy_value": "样本 B 对 [0.50, 0.50, 0.50, 4.50] 取中位数得 0.50，彻底屏蔽 4.50 离群项"
+        }
+      ],
+      "genealogy": {
+        "origin_type": "稳健统计工程构造（Robust Estimator Engineering，并非从物理定律自动导出的唯一公理，而是结合对数比率不变性与中位数高崩溃点设计的抗污染统计量）",
+        "paper_ref": "Anders S & Huber W (2010) Genome Biology 11:R106, Equation (5)",
+        "derivation_story": "作者为解决早期 RNA-seq 总读数归一化被少数极高表达基因绑架的燃眉之急，把样本间基因计数成比例的零假设 K_ij ∝ s_j · q_i 两边除以跨样本几何均值消去未知丰度 q_i，再用中位数代替算术均值汇总所有基因对 s_j 的投票。"
+      },
+      "consensus": {
+        "level": "yellow",
+        "badge_text": "🟡 主流默认标准（nf-core 默认标配，但强依赖『过半数基因未发生全局同向偏移』与『非极端稀疏矩阵』两大前提）",
+        "rationale": "在常规组织/细胞系 Bulk RNA-seq（差异基因占比通常 < 20%–30% 且有上有下）中，它与 edgeR 的 TMM 并列为过去十五年经受住最严苛基准测试的工业金标准；但一旦越过下面两条红线，该共识立即失效：",
+        "dissenting_refs": [
+          "全局转录放大失效反例：Lovén et al. (2012) Cell [PMID: 23101621] — 当肿瘤原癌基因 c-Myc 扩增使细胞内 80% 基因的真实 mRNA 分子数普遍翻倍时，中位数比率会把『全员翻倍』当成测序深度翻倍一刀除掉，必须掺入已知绝对浓度的外源 ERCC Spike-in 合成标准品才能校正。",
+          "单细胞高零值退化反例：在单细胞 scRNA-seq 中，每个基因几乎都在至少一个细胞里为 0，导致 K_i^R ≠ 0 筛完后几乎剩不下任何基因（或只剩极少数高表达核糖体基因）——此时必须改用 Lun et al. (2016) scran 的池化反卷积（type = 'poscounts' 或 deconvolve）。",
+          "大样本人群队列分布偏离反例：Li et al. (2022) Genome Biology [PMID: 35292087] — 当每组人类临床样本量较大（如 n > 20–50）且含复杂人群异质性离群值时，DESeq2 负二项参数假设偏离会导致真实 FDR 远超标称 0.05，此时非参数 Wilcoxon 秩和检验假阳性控制反而显著更稳。"
+        ]
+      }
+    },
+    "math_verification": {
+      "script_relpath": "math_scripts/verify_ch01.py",
+      "script_sha256": "477bc004e0a598cb7e9b0081a19b73c4ed53e2b656933af5e863bee4eefca7b0",
+      "payload_sha256": "e91faaa4716fbf7c67aa8e04cb2b526d17a9da9fcb5e7037c62a046769eb4075",
+      "verified_at": "2026-12-08T07:12:44Z"
+    }
+  },
+  "audit_protocols": {
+    "reality_mechanism": {
+      "title": "底层现实生成机制五问审计：从活体细胞裂解液到计数矩阵的物理化学全链路",
+      "where_and_what": "故事依次发生在三个尺度悬殊的物理空间：① 直径约 10–20 微米的活细胞质与细胞核内（几万种长度从几百到上万碱基不等的单链 mRNA 漂浮在核糖体海洋中）；② 1.5 毫升聚丙烯离心管的高盐缓冲液中（直径 1 微米的超顺磁氧化铁微球表面伸出 25 nt 的单链脱氧胸苷酸探针）；③ Illumina 测序芯片（Flowcell）玻璃表面蚀刻的数亿个纳米级化学修饰凹槽（纳米井 Nanowells）内，cDNA 片段在此桥式扩增成直径约 1 微米的同源分子簇并发射四色荧光。",
+      "physical_or_institutional_driver": "全程没有任何『智能识别』，只有三股纯粹的物理化学驱动力：① 高浓度单价阳离子（0.5 M Li⁺/Na⁺）压缩核酸磷酸二酯骨架周围的双电层厚度（德拜屏蔽长度减小），压制负电荷库仑排斥，使磁珠 dT 与 mRNA 3' 端 poly(A) 形成双氢键（A=T）热力学自发杂交；② 94℃ 热运动配合二价镁离子（Mg²⁺）极化核糖 2'-羟基并发起亲核攻击，切断 RNA 磷酸二酯键完成片段化；③ 芯片表面固定密度的寡核苷酸草坪产生物理空间位阻——先占住纳米井扩增成簇的分子把周围引物耗尽，确立了固定总簇数的零和博弈抽样。",
+      "human_evidence_chain": "人类如何确认计数表存在严重建库与闭合失真？核心铁证来自 2010–2014 年的 SEQC / MAQC-III 国际多中心质控联盟实验与 ERCC 外源合成 RNA 掺入实验：研究者将 92 种在自然界不存在、序列长度与精确摩尔浓度完全已知的人工合成 RNA 按固定比例掺入真实人类样本，结果直接观测到：同样摩尔浓度的不同序列因 GC 含量与长度不同，原始读数可相差数倍；而当内源总 mRNA 含量改变时，未用外源标尺校正的内源相对计数发生了系统性整体漂移。",
+      "why_this_design": "为什么要设计这么曲折的『磁珠拉尾巴 → 镁离子打碎 → 逆转录 → 指数扩增 → 短读长边合成边测序』，而不是直接把整条原装 RNA 从头读到尾？核心工程制约在信噪比与通量成本：单分子长读长（如 Nanopore 直接 RNA 测序）单碱基原始错误率较高且单张芯片总读段条数比短读长低一到两个数量级；短读长桥式扩增把单个分子原地复制成上千条完全同步发光的分子簇，将微弱单分子荧光放大千倍，从而以极低成本拿到数千万条高精度（Q30 以上）计数选票——代价就是必须用下游统计算法去修补打碎与定额抽样留下的失真。",
+      "data_footprint_and_artifacts": "这套湿实验机制投射在数据矩阵里有三个标志性数字指纹，极易被误判为生物现象：① <strong>3' 端偏倚伪影（3' Bias）</strong>：若临床石蜡包埋或久置标本发生部分降解，RNA 链从中间断裂，Oligo-dT 磁珠从 3' 尾巴往外拉时只能拉出靠近 3' 端的残截，5' 端外显子全部丢失，致使长基因计数比短基因暴跌（降解程度与实验分组相关时会伪造出整套长基因下调假象！此时必须改用核糖体去除建库 Ribo-Zero）；② <strong>PCR 重复尖峰</strong>：起始 RNA 量过低而 PCR 循环数推得过高（如 >15 轮）时，少数幸运片段被翻倍成千上万次，表现为基因组同一坐标堆满一模一样的读段；③ <strong>散粒噪声地板</strong>：低丰度基因在 0、1、2、3 之间剧烈跳动，未经收缩直接求比值会在火山图底部两侧炸出巨大的水平假高倍翅膀。"
+    },
+    "provenance_items": [
+      {
+        "item_name": "Oligo-dT₂₅ 磁珠 + 0.5 M LiCl 高盐结合液",
+        "item_kind": "reagent",
+        "exact_value_or_role": "特异富集真核 poly(A)+ mRNA，剔除 >85% rRNA",
+        "origin_category": "benchmark_empirical",
+        "origin_badge": "分子杂交热力学甜点",
+        "source_ref": "Aviv & Leder (1972) PNAS 69(6):1408-1412 [PMID: 4504350]",
+        "mechanism_detail": "25 个连续 T 的解链温度（Tm）在 0.5 M LiCl 屏蔽磷酸骨架负电荷排斥下约为 50–60℃，室温下能牢牢锁住真核 mRNA 末端长 poly(A) 尾，同时锂离子还能抑制核糖核酸酶（RNase）活性；换用纯水（低盐）洗脱时负电排斥瞬间恢复，mRNA 自动从磁珠脱钩。",
+        "sensitivity_shift": "若盐浓度减半或样本 RNA 已降解（RIN < 6），长转录本捕获效率断崖式下跌并产生严重 3' 偏倚；若研究对象是细菌（原核 mRNA 无长 poly(A) 尾）或组蛋白 mRNA / 环状 circRNA，用 Oligo-dT 会导致目标分子几乎 100% 随废液倒掉！"
+      },
+      {
+        "item_name": "Phred 碱基质量阈值 Q ≥ 30",
+        "item_kind": "threshold",
+        "exact_value_or_role": "FASTQ 质控指标：单碱基识别错误概率 P ≤ 0.001 (99.9% 准确率)",
+        "origin_category": "mathematical_definition",
+        "origin_badge": "严格对数定义换算",
+        "source_ref": "Ewing & Green (1998) Genome Research 8(3):186-194 [PMID: 9521922]",
+        "mechanism_detail": "源自人类基因组计划时期编写的 Phred 定序软件，精确数学定义为 Q = −10 × log₁₀(P_error)。代入 Q = 30，反解得 P_error = 10^(−30÷10) = 10^(−3) = 0.001，即每读 1000 个碱基平均最多错 1 个。",
+        "sensitivity_shift": "若放宽至 Q = 20（P_error = 10^(−2) = 1%，错误率放大 10 倍），在变异检测（nf-core/sarek）中会把测序荧光串扰直接当成假体细胞突变；但在基因级计数（nf-core/rnaseq）中，150 bp 读段错 1 个碱基几乎不影响伪比对归属，过度严苛裁剪反而损失有效读数。"
+      },
+      {
+        "item_name": "padj < 0.05 (Benjamini-Hochberg FDR)",
+        "item_kind": "threshold",
+        "exact_value_or_role": "控制整张显著名单中『冤假错案占比期望』不超过 5%",
+        "origin_category": "convention",
+        "origin_badge": "统计决策惯例约定",
+        "source_ref": "Benjamini & Hochberg (1995) J Royal Stat Soc B 57(1):289-300",
+        "mechanism_detail": "若对 20,000 个完全无差异的基因逐一做原始 p < 0.05 检验，光靠碰运气就会冒出 20,000 × 0.05 = 1,000 个假阳性！BH 算法将所有基因按原始 p 值从小到大排序（名次为 k，总检验基因数为 m），算校正值 padj ≈ p × (m ÷ k)。例如排第 50 名的基因原始 p = 0.0001，乘以 (20000 ÷ 50 = 400) 后 padj = 0.04，保证最终报出的 50 个基因里预计最多混入 50 × 0.05 = 2.5 个假阳性。",
+        "sensitivity_shift": "0.05 本身无任何生物学神圣性。若下游要做昂贵的动物基因敲除湿实验验证（只挑 3 个基因），应严卡 padj < 0.01 甚至 0.001；若下游是做通路趋势探索且样本量仅 n=3，有时放宽至 padj < 0.10 以降低假阴性漏检。"
+      },
+      {
+        "item_name": "倍数硬阈值 |log₂FC| > 1 (即 2 倍变化)",
+        "item_kind": "threshold",
+        "exact_value_or_role": "要求上调 ≥ 2.0 倍（log₂2 = +1）或下调至 ≤ 0.5 倍（log₂0.5 = −1）",
+        "origin_category": "convention",
+        "origin_badge": "早期芯片噪声经验惯例",
+        "source_ref": "Schena et al. (1995) / MAQC Consortium (2006) Nature Biotechnology",
+        "mechanism_detail": "源自 1990 年代末双色荧光微阵列芯片技术噪音较粗、小于 2 倍的荧光比值难以在 qPCR 中稳定复现的历史经验，绝对不是生物学上『翻两倍才算有功能』的定律（核心转录因子表达上升 30% 即 log₂FC ≈ 0.38 就足以重塑细胞命运）。更严谨的做法是使用 DESeq2 的 results(..., lfcThreshold = 0.585) 直接把『真实效应幅度大于 1.5 倍』写进零假设做概率检验，而非事后一刀硬切。",
+        "sensitivity_shift": "若提高到 |log₂FC| > 2（4 倍），结果列表极干净但会漏掉几乎所有温和但关键的代谢酶与调控因子；若降至 0（不卡倍数只看 padj），在大样本（n=30）下连涨 3%（log₂FC = 0.04）的微弱背景漂移都会因样本量大而拿到极显著 padj，淹没核心主效基因。"
+      }
+    ],
+    "operating_envelope": {
+      "when_valid": "① 每组至少具备 n ≥ 3 个真正的<strong>生物学独立重复</strong>（来自不同动物个体、不同患者或独立传代培养皿），推荐 n = 4–12 为 DESeq2 经验贝叶斯收缩发挥最大威力的黄金区间；② 输入数据必须是<strong>未经归一化、未取对数的原始片段整数计数</strong>（或 tximport 带有效长度偏移的原始估计计数）；③ 满足对称稀疏变化前提：大多数基因（> 50%）在两组间真实表达水平未发生改变，或上调与下调基因体量大致抵消。",
+      "hard_no_go": "① <strong>严禁喂入 TPM、FPKM、CPM、RPKM 或任何已经过 log₂ 转换的矩阵</strong>（哪怕四舍五入成整数喂进去也属于严重学术错误，会彻底篡改均值-方差关系）；② <strong>严禁在 n = 1（无重复样本）上强跑 p 值</strong>：没有组内个体波动就无法区分生物差异与噪声；③ <strong>严禁把同一位病人的几千个单细胞直接当成几千个独立样本喂给 Bulk DESeq2</strong>（必须先按病人汇总求和做成 Pseudobulk 伪批量计数矩阵，否则样本量自由度被虚增千倍，p 值全部假性趋近于 0）。",
+      "silent_failure": "<strong>最凶险的三大静默翻车现场（程序 0 报错跑完、火山图极其漂亮，但结论完全错误）：</strong><br>1. <strong>全局转录放大或全局沉默反转（Lovén 悖论）</strong>：例如研究热休克、放化疗大剂量凋亡、或 MYC/BRD4 转录放大器药物时，细胞内 80% 的基因真实表达同步腰斩了一半；中位数比率法会把『全员跌一半』误判成『这组测序深度少测了一半』（算出 s_j = 0.5 再除回去），结果那 80% 真下调基因全变成『无变化』，剩下 20% 原本没变的基因反而被算成了『显著上调 2 倍』！遇到全局转录总量剧变课题，湿实验建库前必须按固定细胞数掺入外源 ERCC Spike-in 并用 <code>controlGenes</code> 指定外源基因造尺子。<br>2. <strong>批次与实验分组 100% 完全共线</strong>：周一测完全部 4 个对照组，周三换了一批试剂测完全部 4 个给药组；任何算法在数学上都永远无法剥离『药物效应』与『周三试剂效应』，跑出的一千个显著基因可能全是试剂批次差。<br>3. <strong>样本 RNA 降解程度（RIN 值）在两组间系统性不等</strong>：例如临床肿瘤冰冻组织保存完好（RIN=8.5），而匹配的正常对照组织取自尸检或旧库（RIN=5.0），配合 Oligo-dT 建库会跑出成百上千个『超长转录本基因在肿瘤中特异高表达』的纯粹化学降解假象。",
+      "required_qc": "采信任何一张差异表达表之前，必须先过四道独立质控锁：① 检查实验元数据表确认批次（Batch）、性别、RIN 降解值与核心分组无完全共线；② 用方差稳定变换（<code>vst(dds)</code>）后的矩阵画样本级 PCA 图，确认同组生物重复聚拢且第一主成分不是测序深度或降解率；③ 必画 <strong>MA 图</strong>（横轴平均计数、纵轴 log₂FC）：所有非显著灰点的中心脊线必须水平贴合在 Y = 0 线上，若整体倾斜或弯曲说明归一化已失效；④ 画<strong>原始 p 值直方图</strong>：健康检验的直方图应当是在 0 到 1 之间有一层平坦均匀的地板（代表真零假设基因），仅在最左侧靠近 0 处耸起一座尖峰（代表真差异基因）；若呈 U 型或向右拱起，说明方差离散度模型拟合失真。"
+    },
+    "plot_forensics": {
+      "plot_name": "差异表达火山图（Volcano Plot）坐标算术与病态伪影鉴伪",
+      "one_element_represents": "图上的 <strong>1 个圆点 = 基因表达矩阵里的 1 个基因（即 1 行）</strong>在汇总了对照组全部样本与处理组全部样本后算出的『组间对比双元统计量』。初学者最常犯的错觉是以为 1 个点代表 1 个病人样本（那是 PCA 图，不是火山图！）。一万五千个基因就会在火山图上画出约一万五千个点。",
+      "x_axis_math_and_unit": "横轴为 <strong>效应方向与幅度：<code>log₂(Fold Change)</code></strong>（强烈建议使用 <code>apeglm</code> 收缩后的 LFC）。算术上等于 <code>log₂(处理组归一化估计均值 ÷ 对照组归一化估计均值)</code>。单位是『以 2 为底的对数倍数』：<code>X = 0</code> 代表两组完全相等（1 倍）；<code>X = +1</code> 代表上调至 2 倍；<code>X = +3</code> 代表上调至 2³ = 8 倍；<code>X = −2</code> 代表下调至 2⁻² = 1/4（即跌去 75%）。",
+      "y_axis_math_and_unit": "纵轴为 <strong>统计证据强度：<code>−log₁₀(padj)</code></strong>，即多重检验 BH 校正后假发现率的负十进制对数。为什么要加负号再取 10 为底对数？因为越显著的基因 <code>padj</code> 越小（如 0.001、0.00001），直接画在轴上会全部挤在 0 附近一团漆黑；取 <code>−log₁₀</code> 后，<code>padj = 1</code> 落在谷底 <code>Y = 0</code>，<code>padj = 0.05</code> 对应水平阈值线 <code>Y = −log₁₀(0.05) ≈ 1.301</code>，<code>padj = 0.001</code> 升至 <code>Y = 3</code>，<code>padj = 10⁻¹⁰</code> 高耸至 <code>Y = 10</code>——证据越铁的点喷得越高，由此形成火山喷发双翼轮廓。",
+      "healthy_svg": "<svg role=\"img\" viewBox=\"0 0 380 250\" xmlns=\"http://www.w3.org/2000/svg\">\n  <defs>\n    <marker id=\"arr-ch01-vol-ok\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"5\" markerHeight=\"5\" orient=\"auto\">\n      <path d=\"M 0 1 L 10 5 L 0 9 z\" fill=\"#166534\"/>\n    </marker>\n  </defs>\n  <rect width=\"380\" height=\"250\" fill=\"#FAF8F3\"/>\n  <line x1=\"48\" y1=\"212\" x2=\"354\" y2=\"212\" stroke=\"#18181B\" stroke-width=\"1.4\"/>\n  <line x1=\"48\" y1=\"212\" x2=\"48\" y2=\"24\" stroke=\"#18181B\" stroke-width=\"1.4\"/>\n  <!-- Threshold dashed lines -->\n  <line x1=\"200\" y1=\"212\" x2=\"200\" y2=\"26\" stroke=\"#94A3B8\" stroke-width=\"1\"/>\n  <line x1=\"155\" y1=\"212\" x2=\"155\" y2=\"26\" stroke=\"#6B7280\" stroke-width=\"1\" stroke-dasharray=\"4,3\"/>\n  <line x1=\"245\" y1=\"212\" x2=\"245\" y2=\"26\" stroke=\"#6B7280\" stroke-width=\"1\" stroke-dasharray=\"4,3\"/>\n  <line x1=\"48\" y1=\"162\" x2=\"354\" y2=\"162\" stroke=\"#6B7280\" stroke-width=\"1\" stroke-dasharray=\"4,3\"/>\n  <text x=\"138\" y=\"236\" font-family=\"JetBrains Mono, monospace\" font-size=\"10.5\" fill=\"#18181B\">X: 收缩后 log₂(FC)</text>\n  <text x=\"16\" y=\"138\" font-family=\"JetBrains Mono, monospace\" font-size=\"10.5\" fill=\"#18181B\" transform=\"rotate(-90 16 138)\">Y: -log₁₀(padj)</text>\n  <text x=\"292\" y=\"157\" font-family=\"JetBrains Mono, monospace\" font-size=\"9.5\" fill=\"#3F3F46\">Y=1.3 (padj=0.05)</text>\n  <!-- Null bulk centered symmetrically at X=0 -->\n  <circle cx=\"198\" cy=\"198\" r=\"3\" fill=\"#94A3B8\"/><circle cx=\"204\" cy=\"192\" r=\"3\" fill=\"#94A3B8\"/>\n  <circle cx=\"190\" cy=\"186\" r=\"3\" fill=\"#94A3B8\"/><circle cx=\"210\" cy=\"188\" r=\"3\" fill=\"#94A3B8\"/>\n  <circle cx=\"182\" cy=\"178\" r=\"3\" fill=\"#94A3B8\"/><circle cx=\"218\" cy=\"176\" r=\"3\" fill=\"#94A3B8\"/>\n  <circle cx=\"195\" cy=\"204\" r=\"3\" fill=\"#94A3B8\"/><circle cx=\"206\" cy=\"202\" r=\"3\" fill=\"#94A3B8\"/>\n  <!-- Left true down-regulated arm -->\n  <circle cx=\"132\" cy=\"130\" r=\"3.5\" fill=\"#1D4ED8\"/><circle cx=\"116\" cy=\"96\" r=\"3.8\" fill=\"#1D4ED8\"/>\n  <circle cx=\"96\" cy=\"64\" r=\"4\" fill=\"#1D4ED8\"/><circle cx=\"140\" cy=\"144\" r=\"3.2\" fill=\"#1D4ED8\"/>\n  <!-- Right true up-regulated arm -->\n  <circle cx=\"266\" cy=\"126\" r=\"3.5\" fill=\"#B91C1C\"/><circle cx=\"286\" cy=\"88\" r=\"3.8\" fill=\"#B91C1C\"/>\n  <circle cx=\"312\" cy=\"52\" r=\"4.2\" fill=\"#B91C1C\"/><circle cx=\"258\" cy=\"146\" r=\"3.2\" fill=\"#B91C1C\"/>\n  <text x=\"64\" y=\"38\" font-family=\"PingFang SC, sans-serif\" font-size=\"11\" font-weight=\"700\" fill=\"#166534\">基座严格居中于 0，双翼平滑向上张开</text>\n</svg>",
+      "artifact_svg": "<svg role=\"img\" viewBox=\"0 0 380 250\" xmlns=\"http://www.w3.org/2000/svg\">\n  <defs>\n    <marker id=\"arr-ch01-vol-bad\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"5\" markerHeight=\"5\" orient=\"auto\">\n      <path d=\"M 0 1 L 10 5 L 0 9 z\" fill=\"#991B1B\"/>\n    </marker>\n  </defs>\n  <rect width=\"380\" height=\"250\" fill=\"#FAF8F3\"/>\n  <line x1=\"48\" y1=\"212\" x2=\"354\" y2=\"212\" stroke=\"#18181B\" stroke-width=\"1.4\"/>\n  <line x1=\"48\" y1=\"212\" x2=\"48\" y2=\"24\" stroke=\"#18181B\" stroke-width=\"1.4\"/>\n  <line x1=\"200\" y1=\"212\" x2=\"200\" y2=\"26\" stroke=\"#94A3B8\" stroke-width=\"1\"/>\n  <line x1=\"155\" y1=\"212\" x2=\"155\" y2=\"26\" stroke=\"#6B7280\" stroke-width=\"1\" stroke-dasharray=\"4,3\"/>\n  <line x1=\"245\" y1=\"212\" x2=\"245\" y2=\"26\" stroke=\"#6B7280\" stroke-width=\"1\" stroke-dasharray=\"4,3\"/>\n  <line x1=\"48\" y1=\"162\" x2=\"354\" y2=\"162\" stroke=\"#6B7280\" stroke-width=\"1\" stroke-dasharray=\"4,3\"/>\n  <text x=\"132\" y=\"236\" font-family=\"JetBrains Mono, monospace\" font-size=\"10.5\" fill=\"#991B1B\">X: 未收缩且归一化偏移的 log₂(FC)</text>\n  <!-- Shifted bulk due to compositional failure (centered at X=-0.9 instead of 0!) -->\n  <circle cx=\"164\" cy=\"198\" r=\"3\" fill=\"#94A3B8\"/><circle cx=\"158\" cy=\"190\" r=\"3\" fill=\"#94A3B8\"/>\n  <circle cx=\"170\" cy=\"194\" r=\"3\" fill=\"#94A3B8\"/><circle cx=\"152\" cy=\"176\" r=\"3.2\" fill=\"#1D4ED8\"/>\n  <circle cx=\"144\" cy=\"150\" r=\"3.5\" fill=\"#1D4ED8\"/><circle cx=\"136\" cy=\"138\" r=\"3.5\" fill=\"#1D4ED8\"/>\n  <!-- Unshrunk low-count noise horizontal ears at bottom left/right -->\n  <circle cx=\"72\" cy=\"196\" r=\"3.5\" fill=\"#F59E0B\"/><circle cx=\"80\" cy=\"188\" r=\"3.5\" fill=\"#F59E0B\"/>\n  <circle cx=\"328\" cy=\"194\" r=\"3.5\" fill=\"#F59E0B\"/><circle cx=\"318\" cy=\"186\" r=\"3.5\" fill=\"#F59E0B\"/>\n  <!-- Hard ceiling p-value underflow line -->\n  <circle cx=\"90\" cy=\"48\" r=\"3.5\" fill=\"#991B1B\"/><circle cx=\"114\" cy=\"48\" r=\"3.5\" fill=\"#991B1B\"/>\n  <circle cx=\"278\" cy=\"48\" r=\"3.5\" fill=\"#991B1B\"/><circle cx=\"305\" cy=\"48\" r=\"3.5\" fill=\"#991B1B\"/>\n  <circle cx=\"326\" cy=\"48\" r=\"3.5\" fill=\"#991B1B\"/>\n  <text x=\"58\" y=\"36\" font-family=\"PingFang SC, sans-serif\" font-size=\"10.5\" font-weight=\"700\" fill=\"#991B1B\">病灶① 顶部削平线 (单细胞伪重复 p 下溢)</text>\n  <text x=\"58\" y=\"176\" font-family=\"PingFang SC, sans-serif\" font-size=\"10\" fill=\"#B45309\">病灶② 底部左右大耳朵 (未收缩 1 vs 0 噪声)</text>\n  <text x=\"158\" y=\"122\" font-family=\"PingFang SC, sans-serif\" font-size=\"10\" font-weight=\"700\" fill=\"#1D4ED8\">病灶③ 基座左偏 (闭合偏差假下调)</text>\n</svg>",
+      "forensics_guide": "拿到任何论文或 AI 跑出的火山图，盯住三个部位即可 10 秒验明正身：① <strong>看底部灰点基座中心是否严格钉在 X = 0</strong>：若整团灰点像右图那样整体向左（或向右）歪斜偏移，说明尺寸因子归一化已被极端成分或全局转录变化拉偏，整张表假阳性成灾；② <strong>看底部贴近 Y = 0 处有没有向左右两侧水平伸出的『大黄耳朵』</strong>：若存在大量倍数极大（|X| > 3）但纵轴完全不显著（Y < 1）的水平外扩点，说明绘图者直接画了<strong>未做经验贝叶斯收缩（Unshrunk）</strong>的原始 LFC，全是 <code>0 vs 3</code> 或 <code>1 vs 8</code> 的低丰度噪声；③ <strong>看顶部是否被一把无形的直尺齐刷刷削平在 Y ≈ 300 处</strong>：双精度浮点数最小正数约为 10⁻³⁰⁸，若大量基因撞上 <code>p = 0</code> 水平天花板，十有八九是把单细胞数据未做伪批量汇总就直接做检验，触发了严重伪重复自由度膨胀！"
+    },
+    "pipeline_and_verdict": {
+      "pipeline_context": "nf-core/rnaseq 标准生产管线上下游数据契约与四大差异表达统计引擎正面裁决",
+      "upstream_input": "上游承接 <code>Salmon</code>（或 <code>Kallisto</code> / <code>STAR + Salmon</code>）输出的转录本级定量文件 <code>quant.sf</code>，必须经由 <code>tximport</code> 汇总为<strong>基因级原始估计片段计数矩阵 + 样本特异有效转录本长度偏移矩阵（avgTxLength offset）</strong>后注入 <code>DESeqDataSetFromTximport</code>。",
+      "downstream_consumer": "下游分两条严禁混用的专用通道输出：① <strong>通路富集通道（GSEA）</strong>：使用全部基因经 <code>apeglm</code> 收缩后的 <code>log₂FC</code>（或 Wald 统计量）做连续无阈值排序，避免硬切 p 值丢失协同微效基因；② <strong>可视化降维与聚类热图通道（PCA / Heatmap）</strong>：必须提取经 <code>vst(dds)</code> 或 <code>rlog(dds)</code> 方差稳定变换后的同方差连续矩阵（压平低计数泊松高方差，防止聚类距离被噪音主导）。",
+      "coupling_warning": "绝对禁止反向串线：既不可拿 <code>vst / rlog</code> 变换后的矩阵回头做差异统计检验，也不可直接拿未变换的原始计数或线性归一化计数做欧氏距离热图聚类（否则几个读数上十万的高表达基因会独自垄断全部欧氏距离）！",
+      "competitors_headers": [
+        "方法引擎",
+        "底层分布与归一化机制",
+        "最佳样本量区间",
+        "假阳性与统计功效特征",
+        "计算耗时",
+        "硬核选型裁决场景"
+      ],
+      "competitors_rows": [
+        [
+          "<strong>DESeq2</strong> (+ apeglm)",
+          "负二项 GLM + 中位数比率法 + 离散度/LFC 双重经验贝叶斯收缩",
+          "每组 n = 3 至 15",
+          "小样本下功效高且 LFC 排序极稳；但在 n > 25 人群异质大队列中易因离群分布偏离出现假阳性膨胀",
+          "中等（百样本级约数十秒至数分钟）",
+          "常规湿实验细胞系 / 模式动物小样本（n = 3–12）首选默认引擎"
+        ],
+        [
+          "<strong>edgeR-QLF</strong> (准似然 F 检验)",
+          "负二项 GLM + TMM 截断均值归一化 + 准似然（Quasi-Likelihood）方差额外不确定性建模",
+          "每组 n = 3 至 20（及单细胞 Pseudobulk）",
+          "相比旧版 LRT，<code>glmQLFTest</code> 对第 I 类错误（假阳性）控制更严格保守，处理零值较多的伪批量矩阵极稳",
+          "快（C++ 核心加速）",
+          "小样本需严格压制假阳性，或单细胞按病人汇总后的 Pseudobulk 差异分析首选"
+        ],
+        [
+          "<strong>limma-voom</strong>",
+          "TMM 归一化 + 对数计数每百万（log-CPM）+ 均值-方差经验权重加权普通线性模型",
+          "每组 n ≥ 6 至数百样本（或复杂随机效应设计）",
+          "完全跳出负二项非线性迭代，借助 <code>duplicateCorrelation</code> 支持同一患者多次取样的混合效应模型，假阳性控制极稳",
+          "极快（纯加权最小二乘线性代数，千样本秒级）",
+          "含配对纵向前瞻随访、复杂交互作用或中高样本量（n = 10–100）临床转录组首选"
+        ],
+        [
+          "<strong>Wilcoxon 秩和检验</strong>（非参数）",
+          "TMM/中位数比率归一化后仅比较两组样本观测值的秩次（Rank），零分布形态假设",
+          "每组 n ≥ 10（严格要求 n ≥ 8 才有理论显著下限！）",
+          "在 n = 3 时即使两组完全不重叠最小双侧 p 值也只能达到 0.10（功效彻底归零，绝对不可用！）；但在 n ≥ 20 大队列中抗离群假阳性完胜参数模型",
+          "极快",
+          "TCGA / GTEx 等大规模人类群体临床队列（每组 n ≥ 20–50）防假阳性爆炸的终极裁决工具（Li et al., 2022）"
+        ]
+      ],
+      "final_verdict": "按每组独立生物样本量 <code>n</code> 直接拍板，拒绝任何模棱两可：当 <strong><code>n = 3–7</code></strong>（绝大多数实验室课题）时，非参数 Wilcoxon 因排列组合上限根本算不出显著 p 值，<strong>闭眼选 <code>DESeq2 (+ apeglm)</code> 或 <code>edgeR-QLF</code></strong>；当课题包含<strong>同一患者多时间点重复测量或样本量在 <code>n = 10–30</code></strong> 时，切至 <strong><code>limma-voom</code></strong> 兼顾混合效应与稳健方差权重；当分析 <strong><code>n ≥ 30–50</code> 的大规模临床人群队列</strong>时，用 <code>edgeR/DESeq2</code> 完成归一化后，务必用 <strong><code>limma-voom</code> 或 <code>Wilcoxon 秩和检验</code></strong> 交叉核验，剔除负二项模型被少数极端离群病人拉出的假阳性！"
+    }
+  },
+  "concept_checks": [
+    {
+      "check_id": "ch01_cc1",
+      "question": "如果一位研究者在表 1.1 的样本 B 中遇到的不是 1 个基因 G4 暴增 27 倍，而是样本 B 中 G1、G2、G4 三个基因（占全部 4 个非零基因的 75%）同时真实暴增了 27 倍，唯有 G3 真实保持恒定。请用刚才学过的手算规则推演：DESeq2 的中位数比率 s_B 会算出多少？最终谁会被冤枉？为什么？",
+      "answer_analysis": "我们可以直接用纸笔推演：当 4 个非零基因中有 3 个（75%）发生同向 27 倍暴增时，已经突破了中位数 <strong>50% 的崩溃点（Breakdown Point）</strong>上限！排好序的 4 个比率中，正中间的第 2、第 3 个位置全被暴增基因占领，算出的尺寸因子 s_B 会跟着暴增基因一起跳涨，把『75% 基因的真实生物学暴增』错当成『样本 B 测序深度特别深』一刀除掉。最终结果：真正暴增的 G1、G2、G4 被抹平成『无显著变化』，而唯一坚守原地的老实基因 G3 除以膨胀的 s_B 后，反而被冤枉成『显著大幅下调』！这正是 Lovén 等人 (2012) 在 Cell 论文中揭示的全局转录放大静默翻车定理——只要同向改变的基因超过半数，任何仅靠内源基因互相投票的归一化在数学上都不可识别，唯一解法是掺入不随细胞转录改变的外源 ERCC Spike-in 标准品作为固定锚点。"
+    },
+    {
+      "check_id": "ch01_cc2",
+      "question": "你的合作者发来一张漂亮的火山图，说他在 3 对 3 的小鼠给药实验里不用 DESeq2，改用了『零假设更稳健的非参数 Wilcoxon 秩和检验』，并且跑出了 500 个 padj < 0.01 的差异基因。不用看原始数据，仅凭小学排列组合算术，你为什么能当场断定他的代码写错了（比如错拿技术子集或单细胞当独立样本）？",
+      "answer_analysis": "这是一道经典的统计法医必杀题！Wilcoxon 秩和检验只看两组样本混在一起排名的名次顺序。当对照组 3 只小鼠、给药组 3 只小鼠（共 6 个独立个体）时，从 6 个名次里挑 3 个名次分给给药组，总共有多少种等可能排列组合？算式为组合数 C(6, 3) = (6 × 5 × 4) ÷ (3 × 2 × 1) = 20 种！即便给药组 3 只小鼠的读数全部高于对照组（拿到第 4、5、6 名的最极端完美分离），在零假设下随机抓出这种极端名次的双侧概率也有 2 ÷ 20 = <strong>0.10（即原始 p 值理论极限下界就是 0.10！）</strong>。换句话说，在真 3 对 3 样本上跑正确的双侧 Wilcoxon 检验，哪怕基因涨了一万倍，原始 p 值也绝对不可能小于 0.10，更不可能经过多重检验放大后还拿到 padj < 0.01！他能算出 padj < 0.01，100% 是把同一只小鼠拆出的多张切片、多个单细胞或多次技术测序读数当成了独立样本塞进了检验函数，属于严重的伪重复错误。"
+    },
+    {
+      "check_id": "ch01_cc3",
+      "question": "在 Box 1.4 的生产代码里，<code>lfcShrink(..., type = 'apeglm')</code> 把一个低丰度基因（原始读数对照 [0, 1, 1] vs 给药 [4, 5, 3]）的对数倍数从 +2.58 强力压缩到了 +0.21。请问：这次收缩操作会不会顺手把这个基因的 Wald 检验 p 值和 padj 一起改大？下游画火山图时横轴和纵轴分别该取自哪个对象？",
+      "answer_analysis": "不会改变 p 值与 padj！在 DESeq2 的设计架构中，假设检验（计算 p 值与 padj，回答『有没有足够把握判定变化不为 0』）与后验效应量收缩（计算 shrunk LFC，回答『在有限信息下对真实变化倍数的最稳健点估计是多少』）是严格解耦的两步：那个低丰度基因之所以在检验中本来就拿不到显著的 padj，是因为它的原始标准误（SE）极大，Wald 统计量（LFC ÷ SE）本身就很小；而未收缩的原始 LFC 点估计（+2.58）没有体现这个巨大的不确定性。因此，在绘制高质量火山图或向 GSEA 输送排序列表时，标准做法是<strong>横轴取 <code>res_shrunk$log2FoldChange</code>（消除底部左右两侧的噪声大耳朵），纵轴取对应的校正显著性 <code>−log₁₀(res_shrunk$padj)</code></strong>（apeglm 返回对象已直接保留了与之对齐的原始检验 p 值与 padj）。"
+    }
+  ]
+}

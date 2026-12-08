@@ -1,0 +1,47 @@
+{
+  "slug": "quant_risk_backtest_first_principles",
+  "title": "从订单簿复权到尾部爆仓：量化回测与风险工程第一性原理",
+  "subtitle": "逆向拆解价格微观生成、波动率复利损耗、VaR 次可加性崩塌手算与净值回撤图法医鉴伪",
+  "edition": "First-Principles Textbook · Fin-Quant × Math Edition v1.0",
+  "lens": "fin-quant",
+  "accent": "teal",
+  "target_audience": "绝对零基础直达量化风控与投研专家（术语零欠账 + 五步玩具账本手算 + 五大钻牛角尖审计）",
+  "project_anchor": "逆向目标：从最基础的买卖撮合与小学加减乘除出发，彻底算穿 AI 量化回测报告里的复权未来函数、√252 年化失真、VaR 尾部失明与惩罚分散化悖论、CVaR (ES) 纸笔全手算及对数净值回撤图鉴伪",
+  "syllabus_nodes": [
+    {
+      "chapter_id": "ch01",
+      "order": 1,
+      "layer": "Chapter 01 · 核心样板（已编译）",
+      "title": "收益与风险的幻觉：复权微观陷阱、波动率损耗、VaR 崩塌与 CVaR 纸笔全手算",
+      "status": "published",
+      "unlocks_question": "解开前复权未来函数、算术与几何复利鸿沟、巴塞尔协议废除 99% VaR 改用 97.5% ES 的数学铁证及净值曲线鉴伪"
+    },
+    {
+      "chapter_id": "ch02",
+      "order": 2,
+      "layer": "Chapter 02 · 因子工程（规划）",
+      "title": "横截面信号清洗：财报时点对齐（PIT）、1.4826×MAD 去极值与行业市值正交中性化手算",
+      "status": "planned",
+      "unlocks_question": "解开 3 月底偷看一季报的隐蔽穿越，以及 OLS 残差中性化矩阵投影的每一步手算"
+    },
+    {
+      "chapter_id": "ch03",
+      "order": 3,
+      "layer": "Chapter 03 · 组合优化（规划）",
+      "title": "误差最大化器解毒：Ledoit-Wolf 协方差收缩、冲击成本平方根律与风险平价手算",
+      "status": "planned",
+      "unlocks_question": "解开马科维茨优化为何在实盘把仓位全押在噪声股上，以及如何把 CVaR 转化为线性规划求解"
+    },
+    {
+      "chapter_id": "ch04",
+      "order": 4,
+      "layer": "Chapter 04 · 防过拟合（规划）",
+      "title": "回测炼金术审判：多重检验数据窥探、组合净化交叉验证（CPCV）与缩水夏普比率手算",
+      "status": "planned",
+      "unlocks_question": "解开尝试 200 组参数挑出夏普 2.5 策略时的真实显著性概率计算"
+    }
+  ],
+  "chapter_files": [
+    "chapters/ch01.json"
+  ]
+}

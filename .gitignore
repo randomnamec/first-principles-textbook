@@ -1,0 +1,15 @@
+# OS & Editor
+.DS_Store
+*.swp
+*~
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Secrets & Local Env
+.env
+*.local.json
